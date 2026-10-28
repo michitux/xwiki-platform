@@ -150,6 +150,12 @@ public class DocumentSolrMetadataExtractor extends AbstractSolrMetadataExtractor
         // Add any extra fields (about objects, etc.) that can improve the findability of the document.
         setExtras(documentReference, solrDocument, realLocale);
 
+        // Translations can't hold objects, so only the default locale declares rights. The other rows of the document
+        // (translations, objects, attachments) find them at query time through the document reference.
+        if (Locale.ROOT.equals(translatedDocument.getLocale())) {
+            this.rightsExtractor.setRules(documentReference, solrDocument);
+        }
+
         // Extract more metadata
         this.extractorUtils.extract(documentReference, translatedDocument, solrDocument);
 

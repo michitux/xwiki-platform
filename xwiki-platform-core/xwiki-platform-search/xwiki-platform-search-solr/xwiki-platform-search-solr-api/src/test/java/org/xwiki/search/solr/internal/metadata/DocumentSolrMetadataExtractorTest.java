@@ -61,6 +61,7 @@ import org.xwiki.search.solr.internal.api.FieldUtils;
 import org.xwiki.search.solr.internal.api.SolrFieldNameEncoder;
 import org.xwiki.search.solr.internal.api.SolrIndexerException;
 import org.xwiki.search.solr.internal.reference.SolrReferenceResolver;
+import org.xwiki.search.solr.internal.rights.SolrRightsMetadataExtractor;
 import org.xwiki.test.LogLevel;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.LogCaptureExtension;
@@ -98,6 +99,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -139,6 +142,9 @@ class DocumentSolrMetadataExtractorTest
 
     @MockComponent
     private SolrFieldNameEncoder fieldNameEncoder;
+
+    @MockComponent
+    private SolrRightsMetadataExtractor rightsExtractor;
 
     @MockComponent
     private GeneralMailConfiguration mailConfiguration;
@@ -284,6 +290,9 @@ class DocumentSolrMetadataExtractorTest
         // Assert and verify
         //
         assertEquals(id, solrDocument.getFieldValue(FieldUtils.ID));
+
+        // The default locale declares the rights of the document.
+        verify(this.rightsExtractor).setRules(this.documentReference, solrDocument);
 
         assertEquals(this.documentReference.getWikiReference().getName(), solrDocument.getFieldValue(FieldUtils.WIKI));
         assertEquals(List.of("Path", "To", "Page"), solrDocument.getFieldValues(FieldUtils.SPACES));
@@ -441,6 +450,9 @@ class DocumentSolrMetadataExtractorTest
         // Assert and verify
         //
         assertEquals(List.of("space.commentsClass"), solrDocument.getFieldValues(FieldUtils.CLASS));
+
+        // Translations don't declare rights.
+        verify(this.rightsExtractor, never()).setRules(any(), any());
 
         // A TextArea property must be indexed as a localized text.
         assertSame(commentContent,

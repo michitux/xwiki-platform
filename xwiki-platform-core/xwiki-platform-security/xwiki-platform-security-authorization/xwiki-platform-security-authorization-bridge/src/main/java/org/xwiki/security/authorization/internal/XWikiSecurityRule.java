@@ -20,6 +20,7 @@
 package org.xwiki.security.authorization.internal;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -30,6 +31,7 @@ import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.WikiReference;
 import org.xwiki.security.GroupSecurityReference;
 import org.xwiki.security.UserSecurityReference;
+import org.xwiki.security.authorization.PortableSecurityRule;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.security.authorization.RightSet;
 import org.xwiki.security.authorization.RuleState;
@@ -49,7 +51,7 @@ import com.xpn.xwiki.objects.classes.UsersClass;
  * @version $Id$
  * @since 4.0M2
  */
-public final class XWikiSecurityRule implements SecurityRule
+public final class XWikiSecurityRule implements PortableSecurityRule
 {
     /**
      * The set of users.
@@ -185,6 +187,24 @@ public final class XWikiSecurityRule implements SecurityRule
     public RuleState getState()
     {
         return state;
+    }
+
+    @Override
+    public Set<Right> getRights()
+    {
+        return Collections.unmodifiableSet(this.rights);
+    }
+
+    @Override
+    public Collection<DocumentReference> getUsers()
+    {
+        return Collections.unmodifiableSet(this.users);
+    }
+
+    @Override
+    public Collection<DocumentReference> getGroups()
+    {
+        return Collections.unmodifiableSet(this.groups);
     }
 
     @Override
