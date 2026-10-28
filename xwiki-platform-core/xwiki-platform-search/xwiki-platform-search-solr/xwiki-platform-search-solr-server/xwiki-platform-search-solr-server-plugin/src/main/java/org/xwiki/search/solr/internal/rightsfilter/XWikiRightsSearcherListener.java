@@ -19,6 +19,10 @@
  */
 package org.xwiki.search.solr.internal.rightsfilter;
 
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import org.apache.solr.core.AbstractSolrEventListener;
 import org.apache.solr.core.SolrCore;
 import org.apache.solr.search.SolrIndexSearcher;
@@ -27,7 +31,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Builds the {@link RightsView} of each new searcher before Solr registers it, so that queries never build anything.
- * Must be registered for both the {@code firstSearcher} and the {@code newSearcher} events.
+ * Must be registered for both the {@code firstSearcher} and the {@code newSearcher} events, whose listeners share the
+ * {@link RightsViewBuilder} of the core.
  *
  * @version $Id$
  * @since 18.10.0RC1
@@ -35,6 +40,12 @@ import org.slf4j.LoggerFactory;
 public class XWikiRightsSearcherListener extends AbstractSolrEventListener
 {
     private static final Logger LOGGER = LoggerFactory.getLogger(XWikiRightsSearcherListener.class);
+
+    /**
+     * The builder of each core. A reloaded core is a new core, which starts again from scratch.
+     */
+    private static final Map<SolrCore, RightsViewBuilder> BUILDERS =
+        Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
      * @param core the core of the searchers
@@ -48,7 +59,8 @@ public class XWikiRightsSearcherListener extends AbstractSolrEventListener
     public void newSearcher(SolrIndexSearcher newSearcher, SolrIndexSearcher currentSearcher)
     {
         try {
-            RightsViews.register(newSearcher, RightsViewBuilder.build(newSearcher.getIndexReader()));
+            RightsViewBuilder builder = BUILDERS.computeIfAbsent(getCore(), core -> new RightsViewBuilder());
+            RightsViews.register(newSearcher, builder.build(newSearcher.getIndexReader()));
         } catch (Exception e) {
             // Without a view, the rights filter hides everything.
             LOGGER.error("Failed to build the rights of searcher [{}], the rights filter will hide all documents",

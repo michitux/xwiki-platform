@@ -33,7 +33,7 @@
   <properties>
     <!-- Name to display by the Extension Manager -->
     <xwiki.extension.name>Authorization Settlement</xwiki.extension.name>
-    <xwiki.jacoco.instructionRatio>0.86</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.96</xwiki.jacoco.instructionRatio>
     <!-- This module is loaded by the Solr plugin, so it must be compatible with the minimum version of Java supported
          by Solr -->
     <xwiki.java.version>${solr.minimum.java.version}</xwiki.java.version>

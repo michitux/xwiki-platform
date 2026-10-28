@@ -24,9 +24,12 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.DocValues;
+import org.apache.lucene.index.IndexWriter;
+import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.LeafReader;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.SortedDocValues;
@@ -45,6 +48,7 @@ import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.BytesRef;
+import org.xwiki.security.settlement.internal.AccessState;
 import org.xwiki.security.settlement.internal.RightTableCodec;
 import org.xwiki.security.settlement.internal.RuleToken;
 import org.xwiki.security.settlement.internal.StringListCodec;
@@ -89,7 +93,15 @@ public final class RightsFilterBenchmark
 
     private final IndexSearcher searcher;
 
+    private RightsViewBuilder builder;
+
     private RightsView view;
+
+    private RightsViewBuilder commitBuilder;
+
+    private DirectoryReader commitReader;
+
+    private RightsView commitView;
 
     private int coldRequesters;
 
@@ -194,8 +206,10 @@ public final class RightsFilterBenchmark
     private RightsFilterBenchmark(BenchmarkParameters parameters, DirectoryReader reader)
     {
         this.parameters = parameters;
-        this.searcher = new IndexSearcher(reader);
-        this.searcher.setQueryCache(null);
+        this.searcher = reader != null ? new IndexSearcher(reader) : null;
+        if (this.searcher != null) {
+            this.searcher.setQueryCache(null);
+        }
     }
 
     /**
@@ -220,6 +234,7 @@ public final class RightsFilterBenchmark
             benchmark.benchmarkRequesters();
             benchmark.benchmarkQueries();
         }
+        new RightsFilterBenchmark(parameters, null).benchmarkCommits();
     }
 
     private void describeIndex(DirectoryReader reader) throws IOException
@@ -242,18 +257,21 @@ public final class RightsFilterBenchmark
 
     private void benchmarkBuild(DirectoryReader reader) throws IOException
     {
-        OUT.printf("%nBuild of the view of a searcher (run at every commit)%n");
+        OUT.printf("%nBuild of the view of a searcher%n");
         long before = usedHeap();
         long[] times = time(() -> {
-            this.view = RightsViewBuilder.build(reader);
+            this.builder = new RightsViewBuilder();
+            this.view = this.builder.build(reader);
             sink += this.view.getEntities().size();
         });
         long after = usedHeap();
-        print("full build", times);
-        OUT.printf("  %d entities, retained heap of the view ~%.1f MB, verdicts %d bytes per requester%n",
-            this.view.getEntities().size(), (after - before) / NANOS_PER_MILLI, this.view.getEntities().size());
+        print("first build of the core", times);
+        OUT.printf("  %d entities, retained heap of the builder and the view ~%.1f MB, verdicts %d bytes per "
+            + "requester%n", this.view.getEntities().size(), (after - before) / NANOS_PER_MILLI,
+            this.view.getEntities().size());
+        print("next build, nothing changed", time(() -> sink += this.builder.build(reader).getEntities().size()));
 
-        // The elementary scans of the build, to see where its time goes.
+        // The elementary scans of a first build, to see where its time goes.
         print("scan docref terms", time(() -> {
             for (LeafReaderContext leaf : reader.leaves()) {
                 TermsEnum terms = DocValues.getSorted(leaf.reader(), RightsViewBuilder.DOCREF_FIELD).termsEnum();
@@ -262,27 +280,105 @@ public final class RightsFilterBenchmark
                 }
             }
         }));
-        print("  + to string + entity lookup", time(() -> {
-            for (LeafReaderContext leaf : reader.leaves()) {
-                TermsEnum terms = DocValues.getSorted(leaf.reader(), RightsViewBuilder.DOCREF_FIELD).termsEnum();
-                for (BytesRef term = terms.next(); term != null; term = terms.next()) {
-                    sink += this.view.getEntityIndex(term.utf8ToString());
-                }
-            }
-        }));
-        print("  + ancestor keys", time(() -> {
-            for (LeafReaderContext leaf : reader.leaves()) {
-                TermsEnum terms = DocValues.getSorted(leaf.reader(), RightsViewBuilder.DOCREF_FIELD).termsEnum();
-                for (BytesRef term = terms.next(); term != null; term = terms.next()) {
-                    sink += EntityKeys.getAncestorKeys(term.utf8ToString()).size();
-                }
-            }
-        }));
         print("scan and decode the rules", time(() -> {
             for (LeafReaderContext leaf : reader.leaves()) {
                 sink += scanRules(leaf.reader());
             }
         }));
+    }
+
+    /**
+     * A change of the index, as a commit brings.
+     */
+    @FunctionalInterface
+    private interface Change
+    {
+        void apply(IndexWriter writer) throws IOException;
+    }
+
+    /**
+     * Measure the build of the views of the searchers following typical commits, on near real-time readers of a writer
+     * whose changes are rolled back at the end, so that the generated index stays unchanged.
+     */
+    private void benchmarkCommits() throws IOException
+    {
+        OUT.printf("%nBuild of the view after a commit (%d commits per change, each on top of the previous ones)%n",
+            this.parameters.iterations);
+        OUT.printf("  %-36s %10s %10s %10s %16s%n", "", "median ms", "max ms", "segments", "verdicts kept");
+
+        BenchmarkIndex index = new BenchmarkIndex(this.parameters);
+        Random random = new Random(this.parameters.seed);
+        int[] counter = new int[1];
+        IndexWriterConfig config = new IndexWriterConfig();
+        config.setRAMBufferSizeMB(this.parameters.ramBufferMB);
+        Directory directory = FSDirectory.open(this.parameters.directory);
+        IndexWriter writer = new IndexWriter(directory, config);
+        try {
+            this.commitReader = DirectoryReader.open(writer);
+            this.commitBuilder = new RightsViewBuilder();
+            this.commitView = this.commitBuilder.build(this.commitReader);
+
+            benchmarkCommit("500 new pages", writer, w -> {
+                for (int i = 0; i < 500; i++) {
+                    String key = index.spaceKey(random.nextInt(this.parameters.spaces)) + "NewPage" + counter[0]++;
+                    w.addDocuments(index.rows(key, List.of(), index.rowCount()));
+                }
+            });
+            benchmarkCommit("100 profiles re-indexed, same rules", writer, w -> {
+                for (int i = 0; i < 100; i++) {
+                    String key = BenchmarkIndex.userKey(random.nextInt(this.parameters.users));
+                    w.updateDocuments(new Term(BenchmarkIndex.DOC_FIELD, key),
+                        index.rows(key, BenchmarkIndex.profileRules(key), index.rowCount()));
+                }
+            });
+            benchmarkCommit("1 profile with changed rules", writer, w -> {
+                String key = BenchmarkIndex.userKey(random.nextInt(this.parameters.users));
+                String rule = BenchmarkIndex.rule(key, 0, AccessState.ALLOW, List.of("edit"), List.of(key),
+                    List.of(BenchmarkIndex.groupKey(counter[0]++)));
+                w.updateDocuments(new Term(BenchmarkIndex.DOC_FIELD, key),
+                    index.rows(key, List.of(rule), index.rowCount()));
+            });
+            benchmarkCommit("1 new user", writer, w -> {
+                String key = BenchmarkIndex.userKey(this.parameters.users + counter[0]++);
+                w.addDocuments(index.rows(key, BenchmarkIndex.profileRules(key), index.rowCount()));
+            });
+            benchmarkCommit("1 space restricted", writer, w -> {
+                String key;
+                do {
+                    key = index.spaceKey(random.nextInt(this.parameters.spaces));
+                } while (this.commitView.getEntityIndex(key) >= 0);
+                w.addDocuments(index.rows(key + "WebPreferences",
+                    BenchmarkIndex.restrictedSpaceRules(key, BenchmarkIndex.groupKey(0)), 1));
+            });
+
+            this.commitReader.close();
+        } finally {
+            writer.rollback();
+            directory.close();
+        }
+    }
+
+    private void benchmarkCommit(String name, IndexWriter writer, Change change) throws IOException
+    {
+        long[] times = new long[this.parameters.iterations];
+        int kept = 0;
+        for (int i = 0; i < times.length; i++) {
+            change.apply(writer);
+            DirectoryReader newReader = DirectoryReader.openIfChanged(this.commitReader, writer);
+            this.commitReader.close();
+            this.commitReader = newReader;
+
+            long start = System.nanoTime();
+            RightsView newView = this.commitBuilder.build(this.commitReader);
+            times[i] = System.nanoTime() - start;
+            if (newView.getVerdictStore() == this.commitView.getVerdictStore()) {
+                kept++;
+            }
+            this.commitView = newView;
+        }
+        Arrays.sort(times);
+        OUT.printf("  %-36s %10s %10.1f %10d %16s%n", name, ms(times), times[times.length - 1] / NANOS_PER_MILLI,
+            this.commitReader.leaves().size(), kept + "/" + times.length);
     }
 
     private static long scanRules(LeafReader reader) throws IOException

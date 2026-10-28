@@ -92,7 +92,7 @@ final class BenchmarkIndex
 
     private final Random random;
 
-    private BenchmarkIndex(BenchmarkParameters parameters)
+    BenchmarkIndex(BenchmarkParameters parameters)
     {
         this.parameters = parameters;
         this.random = new Random(parameters.seed);
@@ -168,7 +168,7 @@ final class BenchmarkIndex
         return MAIN_WIKI + XWIKI_SPACE + "Group" + group;
     }
 
-    private String spaceKey(int space)
+    String spaceKey(int space)
     {
         int wiki = space % this.parameters.wikis;
         int local = space / this.parameters.wikis;
@@ -184,7 +184,7 @@ final class BenchmarkIndex
         return key.toString();
     }
 
-    private String documentKey(int document)
+    String documentKey(int document)
     {
         if (document < this.parameters.users) {
             return userKey(document);
@@ -226,7 +226,7 @@ final class BenchmarkIndex
                 String key = documentKey(document);
                 List<String> rules = List.of();
                 if (document < this.parameters.users) {
-                    rules = List.of(rule(key, 0, AccessState.ALLOW, List.of(EDIT), List.of(key), List.of()));
+                    rules = profileRules(key);
                 } else if (restrictedDocuments.contains(document)) {
                     rules = documentRules(key);
                 }
@@ -254,12 +254,12 @@ final class BenchmarkIndex
         }
     }
 
-    private int rowCount()
+    int rowCount()
     {
         return 1 + this.random.nextInt(2 * this.parameters.rowsPerDocument - 1);
     }
 
-    private List<Document> rows(String key, List<String> rules, int count)
+    List<Document> rows(String key, List<String> rules, int count)
     {
         BytesRef docRef = new BytesRef(key);
         BytesRef space = new BytesRef(key.substring(0, key.lastIndexOf('.')));
@@ -278,6 +278,25 @@ final class BenchmarkIndex
             documents.add(document);
         }
         return documents;
+    }
+
+    /**
+     * @param key the key of a user profile
+     * @return the rules of the profile, granting edit to its user
+     */
+    static List<String> profileRules(String key)
+    {
+        return List.of(rule(key, 0, AccessState.ALLOW, List.of(EDIT), List.of(key), List.of()));
+    }
+
+    /**
+     * @param key the key of a space
+     * @param group the group allowed to view the space
+     * @return the rules restricting the space to the group
+     */
+    static List<String> restrictedSpaceRules(String key, String group)
+    {
+        return List.of(rule(key, 0, AccessState.ALLOW, List.of(VIEW), List.of(), List.of(group)));
     }
 
     /**
@@ -337,7 +356,7 @@ final class BenchmarkIndex
         return List.of(rule(key, 0, AccessState.DENY, List.of(VIEW), List.of(randomUser()), List.of()));
     }
 
-    private static String rule(String key, int sequence, AccessState state, List<String> rights, List<String> users,
+    static String rule(String key, int sequence, AccessState state, List<String> rights, List<String> users,
         List<String> groups)
     {
         return new RuleToken(key, sequence, state, rights, users, groups).encode();
