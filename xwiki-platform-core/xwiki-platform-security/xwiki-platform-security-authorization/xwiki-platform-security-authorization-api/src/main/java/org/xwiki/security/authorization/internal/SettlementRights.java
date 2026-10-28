@@ -20,12 +20,14 @@
 package org.xwiki.security.authorization.internal;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import org.xwiki.model.EntityType;
 import org.xwiki.security.GroupSecurityReference;
 import org.xwiki.security.SecurityReference;
 import org.xwiki.security.UserSecurityReference;
+import org.xwiki.security.authorization.GroupListingSecurityRule;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.security.authorization.RuleState;
 import org.xwiki.security.authorization.SecurityRule;
@@ -84,6 +86,18 @@ public final class SettlementRights
         public boolean matchGroup(SecurityRule rule, GroupSecurityReference group)
         {
             return rule.match(group);
+        }
+
+        @Override
+        public Collection<?> getGroupKeys(SecurityRule rule)
+        {
+            return rule instanceof GroupListingSecurityRule listingRule ? listingRule.getGroups() : null;
+        }
+
+        @Override
+        public Object getGroupKey(GroupSecurityReference group)
+        {
+            return group.getOriginalReference();
         }
     }
 

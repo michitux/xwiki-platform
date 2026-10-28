@@ -19,6 +19,8 @@
  */
 package org.xwiki.extension.xar.internal;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.extension.xar.internal.security.XarSecurityRule;
@@ -76,5 +78,11 @@ class XarSecurityRuleTest
 
         // Test with a simple / extended rule
         assertNotEquals(adminSimple.hashCode(), adminExtended.hashCode());
+    }
+
+    @Test
+    void getGroups()
+    {
+        assertEquals(List.of(), this.adminSimple.getGroups());
     }
 }

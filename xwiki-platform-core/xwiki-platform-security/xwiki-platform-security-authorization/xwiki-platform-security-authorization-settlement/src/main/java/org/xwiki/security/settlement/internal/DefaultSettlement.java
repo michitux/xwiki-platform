@@ -19,8 +19,6 @@
  */
 package org.xwiki.security.settlement.internal;
 
-import java.util.Collection;
-
 /**
  * The default settlement: within a level, user rules win over group rules, conflicts between rules of the same kind
  * are resolved by the tie resolution policy of the right, and an allow rule implicitly denies the right to everyone it
@@ -43,7 +41,7 @@ public class DefaultSettlement<R, U, G> extends AbstractSettlement<R, U, G>
     }
 
     @Override
-    protected SettledAccess settle(RightTable table, U user, Collection<G> groups, SettlementLevel<R> level,
+    protected SettledAccess settle(RightTable table, U user, UserGroups<G> groups, SettlementLevel<R> level,
         Policies policies)
     {
         long enabledRights = level.getEnabledRights();
@@ -100,7 +98,7 @@ public class DefaultSettlement<R, U, G> extends AbstractSettlement<R, U, G>
         }
     }
 
-    private void resolveLevel(int right, U user, Collection<G> groups, R rule, SettledAccess access,
+    private void resolveLevel(int right, U user, UserGroups<G> groups, R rule, SettledAccess access,
         Policies policies, long[] fromUser)
     {
         AccessState state = this.adapter.getState(rule);
@@ -118,14 +116,9 @@ public class DefaultSettlement<R, U, G> extends AbstractSettlement<R, U, G>
                 // Conflict between user rights
                 resolveConflict(state, right, access, policies);
             }
-        } else if (!isSet(fromUser[0], right)) {
-            for (G group : groups) {
-                if (this.adapter.matchGroup(rule, group)) {
-                    // Conflict between group rights
-                    resolveConflict(state, right, access, policies);
-                    break;
-                }
-            }
+        } else if (!isSet(fromUser[0], right) && getMatchingGroup(rule, groups) != null) {
+            // Conflict between group rights
+            resolveConflict(state, right, access, policies);
         }
     }
 

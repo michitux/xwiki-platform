@@ -34,6 +34,7 @@ import org.xwiki.security.GroupSecurityReference;
 import org.xwiki.security.SecurityReference;
 import org.xwiki.security.UserSecurityReference;
 import org.xwiki.security.authorization.AbstractAdditionalRightsTestCase;
+import org.xwiki.security.authorization.GroupListingSecurityRule;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.security.authorization.RuleState;
 import org.xwiki.security.authorization.SecurityAccess;
@@ -721,5 +722,25 @@ class DefaultAuthorizationSettlerTest extends AbstractAdditionalRightsTestCase
                 getMockedSecurityRuleEntries("allrights",
                     xattachmentRef,
                     Collections.singletonList(Collections.singletonList(allowAllTestRightsRulesToXuser)))));
+    }
+
+    @Test
+    void settleWithRuleListingItsGroups() throws Exception
+    {
+        // The rule only tells through getGroups() that it matches the group, which is then used instead of
+        // calling match() for each group of the user.
+        GroupListingSecurityRule rule = mock(GroupListingSecurityRule.class);
+        when(rule.match(Right.VIEW)).thenReturn(true);
+        when(rule.getState()).thenReturn(DENY);
+        when(rule.getGroups()).thenReturn(List.of(anotherGroupRef.getOriginalReference()));
+
+        XWikiSecurityAccess denyView = defaultAccess.clone();
+        denyView.deny(Right.VIEW);
+        assertAccess("Deny view through a listed group", userRef, docRef, denyView,
+            authorizationSettler.settle(userRef, List.of(groupRef, anotherGroupRef),
+                getMockedSecurityRuleEntries("listedGroup", docRef, List.of(List.of(rule)))));
+        assertAccess("Listed group the user isn't in", userRef, docRef, defaultAccess,
+            authorizationSettler.settle(userRef, List.of(groupRef, xgroupRef),
+                getMockedSecurityRuleEntries("listedGroup", docRef, List.of(List.of(rule)))));
     }
 }

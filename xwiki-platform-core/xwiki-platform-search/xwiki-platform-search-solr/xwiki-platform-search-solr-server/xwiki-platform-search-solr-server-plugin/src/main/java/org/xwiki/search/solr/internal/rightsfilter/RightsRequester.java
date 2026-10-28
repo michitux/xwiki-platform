@@ -23,10 +23,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 import org.xwiki.security.settlement.internal.RightTable;
 import org.xwiki.security.settlement.internal.RightTableCodec;
 import org.xwiki.security.settlement.internal.StringListCodec;
+import org.xwiki.security.settlement.internal.UserGroups;
 
 /**
  * The user for whom a query is filtered, as XWiki sends it with the query: the user, all of its groups (in every wiki
@@ -43,6 +45,8 @@ public final class RightsRequester
     private final String userWikiKey;
 
     private final List<String> groups;
+
+    private final UserGroups<String> userGroups;
 
     private final String mainWikiKey;
 
@@ -68,6 +72,7 @@ public final class RightsRequester
             new ArrayList<>(encodedGroups == null ? List.of() : StringListCodec.decode(encodedGroups));
         Collections.sort(sortedGroups);
         this.groups = Collections.unmodifiableList(sortedGroups);
+        this.userGroups = new UserGroups<>(this.groups, Function.identity());
         this.mainWikiKey = Objects.requireNonNull(mainWikiKey, "The main wiki is mandatory");
         this.encodedRights = Objects.requireNonNull(encodedRights, "The rights are mandatory");
         this.rights = RightTableCodec.decode(encodedRights);
@@ -93,6 +98,14 @@ public final class RightsRequester
     public List<String> getGroups()
     {
         return this.groups;
+    }
+
+    /**
+     * @return the groups of the user for the settlement, indexed on first use
+     */
+    public UserGroups<String> getUserGroups()
+    {
+        return this.userGroups;
     }
 
     /**

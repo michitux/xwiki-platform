@@ -81,6 +81,14 @@ public final class EntityRule
     }
 
     /**
+     * @return the serialized references of the groups matched by the rule
+     */
+    public Set<String> getGroups()
+    {
+        return this.groups;
+    }
+
+    /**
      * @param group the serialized reference of a group
      * @return {@code true} if the rule matches the group
      */
