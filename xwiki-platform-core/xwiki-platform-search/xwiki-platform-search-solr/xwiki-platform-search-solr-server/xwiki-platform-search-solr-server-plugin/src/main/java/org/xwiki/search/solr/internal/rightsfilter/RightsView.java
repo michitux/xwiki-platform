@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.xwiki.security.settlement.internal.AccessState;
 import org.xwiki.security.settlement.internal.DefaultSettlement;
@@ -38,9 +37,8 @@ import org.xwiki.security.settlement.internal.SettlementLevel;
  * for each requester. A query uses only the view of its own searcher, so that it never mixes data from different
  * states of the index.
  * <p>
- * TODO: this first version is rebuilt from scratch for every searcher, verdicts included (see
- * {@link RightsViewBuilder}). The full design keeps the entities and the verdicts at the level of the core, keeps the
- * per-segment data as long as the segment lives and applies the changes of the rules incrementally.
+ * The {@link RightsViewBuilder} of the core shares the unchanged parts between the views of consecutive searchers: the
+ * entities, the arrays of the segments, and the verdicts as long as no rule changed.
  *
  * @version $Id$
  * @since 18.10.0RC1
@@ -58,28 +56,28 @@ public final class RightsView
 
     private static final String VIEW_RIGHT = "view";
 
-    // TODO: replace by a Caffeine cache bounded by the weight of the verdict arrays.
-    private static final int MAX_CACHED_REQUESTERS = 1000;
-
     private final List<RightsEntity> entities;
 
     private final Map<String, Integer> entityIndexes;
 
     private final int[][] ordToEntity;
 
-    private final Map<String, byte[]> verdicts = new ConcurrentHashMap<>();
+    private final RightsVerdicts verdicts;
 
     /**
      * @param entities the entities declaring rights, and all the wikis
      * @param entityIndexes the index of each entity by key
      * @param ordToEntity for each segment (by its ordinal in the searcher), the index of the lowest entity declaring
      *     rights for each {@code docref} ordinal
+     * @param verdicts the verdicts computed for the entities
      */
-    public RightsView(List<RightsEntity> entities, Map<String, Integer> entityIndexes, int[][] ordToEntity)
+    public RightsView(List<RightsEntity> entities, Map<String, Integer> entityIndexes, int[][] ordToEntity,
+        RightsVerdicts verdicts)
     {
         this.entities = entities;
         this.entityIndexes = entityIndexes;
         this.ordToEntity = ordToEntity;
+        this.verdicts = verdicts;
     }
 
     /**
@@ -117,11 +115,15 @@ public final class RightsView
      */
     public byte[] getVerdicts(RightsRequester requester)
     {
-        if (this.verdicts.size() >= MAX_CACHED_REQUESTERS) {
-            this.verdicts.clear();
-        }
+        return this.verdicts.get(requester);
+    }
 
-        return this.verdicts.computeIfAbsent(requester.getCacheKey(), key -> new byte[this.entities.size()]);
+    /**
+     * @return the verdicts computed for the entities, shared with the views having the same entities and rules
+     */
+    public RightsVerdicts getVerdictStore()
+    {
+        return this.verdicts;
     }
 
     /**
