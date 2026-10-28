@@ -33,13 +33,13 @@ import org.xwiki.stability.Unstable;
  * The description must be exact: {@link #match(Right)} must return {@code true} exactly for the rights of
  * {@link #getRights()}, {@link #match(UserSecurityReference)} exactly for the users whose original reference is in
  * {@link #getUsers()} and {@link #match(GroupSecurityReference)} exactly for the groups whose original reference is in
- * {@link #getGroups()}.
+ * {@link #getGroups()} (see {@link GroupListingSecurityRule}).
  *
  * @version $Id$
  * @since 18.10.0RC1
  */
 @Unstable
-public interface PortableSecurityRule extends SecurityRule
+public interface PortableSecurityRule extends GroupListingSecurityRule
 {
     /**
      * @return the rights matched by this rule
@@ -50,9 +50,4 @@ public interface PortableSecurityRule extends SecurityRule
      * @return the references of the users matched by this rule, a {@code null} element standing for the guest user
      */
     Collection<DocumentReference> getUsers();
-
-    /**
-     * @return the references of the groups matched by this rule
-     */
-    Collection<DocumentReference> getGroups();
 }

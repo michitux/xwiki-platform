@@ -20,6 +20,7 @@
 package org.xwiki.search.solr.internal.rightsfilter;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -165,7 +166,7 @@ public final class RightsView
 
         DefaultSettlement<EntityRule, String, String> settlement = new DefaultSettlement<>(new Adapter(rights));
 
-        return settlement.settle(rights, requester.getUser(), requester.getGroups(), levels,
+        return settlement.settle(rights, requester.getUser(), requester.getUserGroups(), levels,
             requester.isDenyUndetermined(wikiKey)).get(view) == AccessState.ALLOW;
     }
 
@@ -230,6 +231,12 @@ public final class RightsView
         public boolean matchGroup(EntityRule rule, String group)
         {
             return rule.matchGroup(group);
+        }
+
+        @Override
+        public Collection<?> getGroupKeys(EntityRule rule)
+        {
+            return rule.getGroups();
         }
     }
 }

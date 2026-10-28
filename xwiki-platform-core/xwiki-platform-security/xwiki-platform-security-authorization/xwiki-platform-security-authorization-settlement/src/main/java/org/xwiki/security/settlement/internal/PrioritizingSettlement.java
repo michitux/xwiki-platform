@@ -19,7 +19,6 @@
  */
 package org.xwiki.security.settlement.internal;
 
-import java.util.Collection;
 import java.util.function.ToIntFunction;
 
 /**
@@ -52,7 +51,7 @@ public class PrioritizingSettlement<R, U, G> extends AbstractSettlement<R, U, G>
     }
 
     @Override
-    protected SettledAccess settle(RightTable table, U user, Collection<G> groups, SettlementLevel<R> level,
+    protected SettledAccess settle(RightTable table, U user, UserGroups<G> groups, SettlementLevel<R> level,
         Policies policies)
     {
         SettledAccess access = new SettledAccess();
@@ -87,7 +86,7 @@ public class PrioritizingSettlement<R, U, G> extends AbstractSettlement<R, U, G>
         }
     }
 
-    private void resolveLevel(int right, U user, Collection<G> groups, R rule, SettledAccess access,
+    private void resolveLevel(int right, U user, UserGroups<G> groups, R rule, SettledAccess access,
         Policies policies, int[] priorities)
     {
         AccessState state = this.adapter.getState(rule);
@@ -98,12 +97,9 @@ public class PrioritizingSettlement<R, U, G> extends AbstractSettlement<R, U, G>
         if (this.adapter.matchUser(rule, user)) {
             resolveConflict(state, right, access, policies, USER_PRIORITY, priorities);
         } else {
-            for (G group : groups) {
-                if (this.adapter.matchGroup(rule, group)) {
-                    resolveConflict(state, right, access, policies, this.groupPriority.applyAsInt(group),
-                        priorities);
-                    break;
-                }
+            G group = getMatchingGroup(rule, groups);
+            if (group != null) {
+                resolveConflict(state, right, access, policies, this.groupPriority.applyAsInt(group), priorities);
             }
         }
     }

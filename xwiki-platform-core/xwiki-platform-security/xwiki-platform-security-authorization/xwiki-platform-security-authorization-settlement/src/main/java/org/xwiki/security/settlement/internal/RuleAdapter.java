@@ -19,6 +19,8 @@
  */
 package org.xwiki.security.settlement.internal;
 
+import java.util.Collection;
+
 /**
  * Gives the settlement access to rules of an arbitrary type, so that each side can keep its own rule representation
  * and the settlement doesn't allocate a wrapper per rule.
@@ -57,4 +59,26 @@ public interface RuleAdapter<R, U, G>
      * @return {@code true} if the rule applies to the group
      */
     boolean matchGroup(R rule, G group);
+
+    /**
+     * Lets a rule list the groups it matches, so that matching it doesn't require calling
+     * {@link #matchGroup(Object, Object)} for each group of the user, which is expensive for users in many groups.
+     *
+     * @param rule the rule
+     * @return the keys (see {@link #getGroupKey(Object)}) of exactly the groups for which
+     *     {@link #matchGroup(Object, Object)} returns {@code true}, or {@code null} if the rule can't list them
+     */
+    default Collection<?> getGroupKeys(R rule)
+    {
+        return null;
+    }
+
+    /**
+     * @param group a group of the user
+     * @return the key identifying the group in the lists of {@link #getGroupKeys(Object)}
+     */
+    default Object getGroupKey(G group)
+    {
+        return group;
+    }
 }

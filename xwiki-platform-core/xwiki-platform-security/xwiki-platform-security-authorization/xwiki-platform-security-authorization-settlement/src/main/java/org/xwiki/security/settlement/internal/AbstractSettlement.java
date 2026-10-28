@@ -119,6 +119,32 @@ public abstract class AbstractSettlement<R, U, G>
     public SettledAccess settle(RightTable table, U user, Collection<G> groups,
         Iterable<SettlementLevel<R>> levels, boolean denyUndetermined)
     {
+        return settle(table, user, createGroups(groups), levels, denyUndetermined);
+    }
+
+    /**
+     * @param groups all the groups of a user, including the groups of its groups
+     * @return the groups, to be reused for all the settlements of the user
+     */
+    public UserGroups<G> createGroups(Collection<G> groups)
+    {
+        return new UserGroups<>(groups, this.adapter::getGroupKey);
+    }
+
+    /**
+     * Settle the access of a user.
+     *
+     * @param table the descriptions of the rights
+     * @param user the user
+     * @param groups all the groups of the user, including the groups of its groups
+     * @param levels the levels of the entity hierarchy, the most specific first; empty levels are skipped
+     * @param denyUndetermined {@code true} if rights that no rule decides are denied instead of getting their default
+     *     state, which is the case for local users of another wiki than the one of the entity
+     * @return the access of the user
+     */
+    public SettledAccess settle(RightTable table, U user, UserGroups<G> groups,
+        Iterable<SettlementLevel<R>> levels, boolean denyUndetermined)
+    {
         SettledAccess access = new SettledAccess();
         Policies policies = new Policies(table);
 
@@ -143,7 +169,7 @@ public abstract class AbstractSettlement<R, U, G>
      * @param policies the current policies
      * @return the access of the user at this level
      */
-    protected abstract SettledAccess settle(RightTable table, U user, Collection<G> groups, SettlementLevel<R> level,
+    protected abstract SettledAccess settle(RightTable table, U user, UserGroups<G> groups, SettlementLevel<R> level,
         Policies policies);
 
     private void applyDefaults(RightTable table, SettledAccess access, boolean denyUndetermined)
@@ -176,5 +202,33 @@ public abstract class AbstractSettlement<R, U, G>
                 access.allow(right);
             }
         }
+    }
+
+    /**
+     * @param rule a rule
+     * @param groups the groups of the user
+     * @return the first group of the user, in the iteration order of the groups, that the rule matches, or {@code null}
+     *     if it matches none
+     */
+    protected G getMatchingGroup(R rule, UserGroups<G> groups)
+    {
+        Collection<?> keys = this.adapter.getGroupKeys(rule);
+        if (keys != null && keys.size() < groups.size()) {
+            int first = -1;
+            for (Object key : keys) {
+                int position = groups.indexOf(key);
+                if (position >= 0 && (first < 0 || position < first)) {
+                    first = position;
+                }
+            }
+            return first >= 0 ? groups.get(first) : null;
+        }
+
+        for (G group : groups.getAll()) {
+            if (this.adapter.matchGroup(rule, group)) {
+                return group;
+            }
+        }
+        return null;
     }
 }

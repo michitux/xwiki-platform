@@ -19,16 +19,20 @@
  */
 package org.xwiki.extension.xar.internal.security;
 
+import java.util.Collection;
+import java.util.List;
+
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.security.GroupSecurityReference;
 import org.xwiki.security.UserSecurityReference;
+import org.xwiki.security.authorization.GroupListingSecurityRule;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.security.authorization.RuleState;
-import org.xwiki.security.authorization.SecurityRule;
 import org.xwiki.text.XWikiToStringBuilder;
 
 /**
@@ -37,7 +41,7 @@ import org.xwiki.text.XWikiToStringBuilder;
  * @version $Id$
  * @since 10.5RC1
  */
-public class XarSecurityRule implements SecurityRule
+public class XarSecurityRule implements GroupListingSecurityRule
 {
     protected static final Logger LOGGER = LoggerFactory.getLogger(XarSecurityRule.class);
 
@@ -69,6 +73,13 @@ public class XarSecurityRule implements SecurityRule
     public boolean match(GroupSecurityReference group)
     {
         return false;
+    }
+
+    @Override
+    public Collection<DocumentReference> getGroups()
+    {
+        // Only users are matched.
+        return List.of();
     }
 
     @Override

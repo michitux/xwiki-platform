@@ -20,8 +20,10 @@
 package org.xwiki.security.settlement.internal;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -44,8 +46,41 @@ final class TestRules
 
     static final int ADMIN;
 
-    static final RuleAdapter<Rule, String, String> ADAPTER = new RuleAdapter<>()
+    static final RuleAdapter<Rule, String, String> ADAPTER = new Adapter(false);
+
+    /**
+     * The same adapter, letting the rules list the groups they match.
+     */
+    static final RuleAdapter<Rule, String, String> LISTING_ADAPTER = new Adapter(true);
+
+    static {
+        Set<LevelType> all = EnumSet.allOf(LevelType.class);
+        RightTable.Builder builder = new RightTable.Builder();
+        VIEW = builder.add("view", AccessState.ALLOW, AccessState.DENY, true, all);
+        EDIT = builder.add("edit", AccessState.ALLOW, AccessState.DENY, true, all);
+        DELETE = builder.add("delete", AccessState.DENY, AccessState.DENY, true, all);
+        CREATOR = builder.add("creator", AccessState.DENY, AccessState.ALLOW, false, EnumSet.of(LevelType.DOCUMENT));
+        ADMIN = builder.add("admin", AccessState.DENY, AccessState.ALLOW, false,
+            EnumSet.of(LevelType.MAIN_WIKI, LevelType.WIKI, LevelType.SPACE));
+        builder.setImpliedRights(EDIT, 1L << VIEW);
+        builder.setImpliedRights(DELETE, 1L << VIEW);
+        builder.setImpliedRights(CREATOR, 1L << DELETE);
+        builder.setImpliedRights(ADMIN, (1L << VIEW) | (1L << EDIT) | (1L << DELETE));
+        TABLE = builder.build();
+    }
+
+    /**
+     * Matches the rules by name.
+     */
+    private static final class Adapter implements RuleAdapter<Rule, String, String>
     {
+        private final boolean listGroups;
+
+        Adapter(boolean listGroups)
+        {
+            this.listGroups = listGroups;
+        }
+
         @Override
         public AccessState getState(Rule rule)
         {
@@ -69,22 +104,12 @@ final class TestRules
         {
             return rule.groups.contains(group);
         }
-    };
 
-    static {
-        Set<LevelType> all = EnumSet.allOf(LevelType.class);
-        RightTable.Builder builder = new RightTable.Builder();
-        VIEW = builder.add("view", AccessState.ALLOW, AccessState.DENY, true, all);
-        EDIT = builder.add("edit", AccessState.ALLOW, AccessState.DENY, true, all);
-        DELETE = builder.add("delete", AccessState.DENY, AccessState.DENY, true, all);
-        CREATOR = builder.add("creator", AccessState.DENY, AccessState.ALLOW, false, EnumSet.of(LevelType.DOCUMENT));
-        ADMIN = builder.add("admin", AccessState.DENY, AccessState.ALLOW, false,
-            EnumSet.of(LevelType.MAIN_WIKI, LevelType.WIKI, LevelType.SPACE));
-        builder.setImpliedRights(EDIT, 1L << VIEW);
-        builder.setImpliedRights(DELETE, 1L << VIEW);
-        builder.setImpliedRights(CREATOR, 1L << DELETE);
-        builder.setImpliedRights(ADMIN, (1L << VIEW) | (1L << EDIT) | (1L << DELETE));
-        TABLE = builder.build();
+        @Override
+        public Collection<?> getGroupKeys(Rule rule)
+        {
+            return this.listGroups ? rule.groups : null;
+        }
     }
 
     /**
@@ -98,7 +123,7 @@ final class TestRules
 
         final Set<String> users = new HashSet<>();
 
-        final Set<String> groups = new HashSet<>();
+        final Set<String> groups = new LinkedHashSet<>();
 
         Rule(AccessState state, String... rights)
         {
