@@ -57,6 +57,9 @@ public class SolrSearchPage extends ViewPage
     @FindBy(css = "div.search-results > div.search-result")
     private List<WebElement> searchResultElements;
 
+    @FindBy(css = ".paginationFilter .totalResultsNo")
+    private List<WebElement> totalResultsElements;
+
     /**
      * Opens the Solr search page.
      *
@@ -117,6 +120,20 @@ public class SolrSearchPage extends ViewPage
         return this.searchResultElements.stream()
             .map(SolrSearchResult::new)
             .toList();
+    }
+
+    /**
+     * @return the total number of search results, on all pages
+     * @since 18.10.0RC1
+     */
+    public int getTotalResultsCount()
+    {
+        // The total is only displayed when there are several results.
+        if (this.totalResultsElements.isEmpty()) {
+            return this.searchResultElements.size();
+        }
+
+        return Integer.parseInt(this.totalResultsElements.get(0).getText().trim());
     }
 
     /**
