@@ -92,6 +92,7 @@
         18.10.0 (181000000):
           * upgraded to the Solr 9.11 default configuration, including schema version 1.7 (docValues enabled by default, uninverting disabled by default), which is not compatible with data indexed with the previous configuration
           * at startup, the index is deleted (and filled again by the synchronization with the database) when it contains fields which are not compliant with their definition in the schema
+          * added fields "docref" and "acl_rules", used by the "xwikirights" filter to apply the view right in Solr
     -->
     <!-- XWIKI: the versions of the schema from XWiki point of view.
     
@@ -225,6 +226,16 @@
     <field name="links" type="string" indexed="true" stored="true" multiValued="true" />
     <!-- Contains links plus all the references parents to make easier to search for links from any entity level (per wiki, per space, per document, etc.) -->
     <field name="links_extended" type="string" indexed="true" stored="false" multiValued="true" />
+    <!-- The wiki-qualified reference of the document holding the entity, without locale (e.g. wiki:Space.Page), on every
+         row: the Solr rights filter uses it to find the rights that apply to the row. It is never searched and never
+         returned (useDocValuesAsStored="false"). -->
+    <field name="docref" type="string" indexed="false" stored="false" docValues="true" useDocValuesAsStored="false" />
+    <!-- The security rules that can affect the view right, one encoded rule per value, only on the rows of the default
+         locale of the documents that declare rights: the rules of the document itself, and also those of the space for
+         a WebPreferences document and those of the wiki for XWiki.XWikiPreferences. Each value starts with the key of
+         the entity the rule belongs to. Read by the Solr rights filter, never searched and never returned. -->
+    <field name="acl_rules" type="strings" indexed="false" stored="false" docValues="true"
+      useDocValuesAsStored="false" />
 
     <!-- Document static fields -->
 

@@ -48,6 +48,7 @@ import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.search.solr.internal.SolrSearchCoreUtils;
 import org.xwiki.search.solr.internal.api.FieldUtils;
 import org.xwiki.search.solr.internal.api.SolrIndexerException;
+import org.xwiki.search.solr.internal.rights.SolrRightsMetadataExtractor;
 import org.xwiki.tika.internal.TikaUtils;
 
 import com.xpn.xwiki.XWikiContext;
@@ -122,6 +123,9 @@ public abstract class AbstractSolrMetadataExtractor implements SolrMetadataExtra
 
     @Inject
     protected SolrLinkSerializer linkSerializer;
+
+    @Inject
+    protected SolrRightsMetadataExtractor rightsExtractor;
 
     private int shortTextLimit = -1;
 
@@ -255,6 +259,8 @@ public abstract class AbstractSolrMetadataExtractor implements SolrMetadataExtra
         solrDocument.setField(FieldUtils.WIKI, documentReference.getWikiReference().getName());
         solrDocument.setField(FieldUtils.NAME, documentReference.getName());
         solrDocument.setField(FieldUtils.FULLNAME, this.localSerializer.serialize(documentReference));
+        // The key that the Solr rights filter uses to find the rights of the row
+        solrDocument.setField(FieldUtils.DOC_REF, this.rightsExtractor.getDocumentKey(documentReference));
 
         // Set the fields that are used to query / filter the document hierarchy.
         setHierarchyFields(solrDocument, documentReference.getParent());

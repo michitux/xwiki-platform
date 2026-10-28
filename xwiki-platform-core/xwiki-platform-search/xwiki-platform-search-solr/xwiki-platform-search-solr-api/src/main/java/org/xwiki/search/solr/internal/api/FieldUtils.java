@@ -58,6 +58,22 @@ public final class FieldUtils
     public static final String DOC_ID = "docid";
 
     /**
+     * The wiki-qualified reference of the document holding the entity, without locale, used by the Solr rights
+     * filter to find the rights that apply to each row.
+     *
+     * @since 18.10.0RC1
+     */
+    public static final String DOC_REF = "docref";
+
+    /**
+     * The encoded security rules that can affect the view right, on the rows of the default locale of the documents
+     * that declare rights.
+     *
+     * @since 18.10.0RC1
+     */
+    public static final String ACL_RULES = "acl_rules";
+
+    /**
      * The reference of the entity, including the parameters and the entity type.
      * 
      * @since 14.8RC1

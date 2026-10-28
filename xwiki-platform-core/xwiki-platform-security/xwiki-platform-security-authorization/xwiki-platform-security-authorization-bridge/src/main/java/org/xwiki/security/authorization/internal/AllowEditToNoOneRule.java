@@ -19,11 +19,17 @@
  */
 package org.xwiki.security.authorization.internal;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+
+import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.security.GroupSecurityReference;
 import org.xwiki.security.UserSecurityReference;
+import org.xwiki.security.authorization.PortableSecurityRule;
 import org.xwiki.security.authorization.Right;
+import org.xwiki.security.authorization.RightSet;
 import org.xwiki.security.authorization.RuleState;
-import org.xwiki.security.authorization.SecurityRule;
 
 /**
  * A fake security rules allowing edit to no one, to in fact deny edit to anyone.
@@ -31,7 +37,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * @version $Id$
  * @since 5.0M2
  */
-public class AllowEditToNoOneRule implements SecurityRule
+public class AllowEditToNoOneRule implements PortableSecurityRule
 {
     @Override
     public boolean match(Right right)
@@ -56,5 +62,22 @@ public class AllowEditToNoOneRule implements SecurityRule
     {
         return RuleState.ALLOW;
     }
-}
 
+    @Override
+    public Set<Right> getRights()
+    {
+        return new RightSet(Right.EDIT);
+    }
+
+    @Override
+    public Collection<DocumentReference> getUsers()
+    {
+        return List.of();
+    }
+
+    @Override
+    public Collection<DocumentReference> getGroups()
+    {
+        return List.of();
+    }
+}
