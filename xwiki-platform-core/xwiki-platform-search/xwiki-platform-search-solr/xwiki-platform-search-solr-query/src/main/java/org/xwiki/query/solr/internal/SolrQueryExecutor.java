@@ -21,6 +21,7 @@ package org.xwiki.query.solr.internal;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.TreeSet;
@@ -43,6 +44,7 @@ import org.xwiki.query.SecureQuery;
 import org.xwiki.query.internal.AbstractQueryExecutor;
 import org.xwiki.search.solr.internal.api.FieldUtils;
 import org.xwiki.search.solr.internal.api.SolrInstance;
+import org.xwiki.search.solr.internal.rights.SolrRightsFilter;
 
 import com.xpn.xwiki.XWikiContext;
 
@@ -127,6 +129,9 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
     @Inject
     private SafeSolrQueryValidator validator;
 
+    @Inject
+    private SolrRightsFilter rightsFilter;
+
     @Override
     @SuppressWarnings("unchecked")
     public <T> List<T> execute(Query query) throws QueryException
@@ -137,7 +142,20 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
         try {
             this.progress.startStep(query, "query.solr.progress.execute.prepare", "Prepare");
 
+            List<DocumentReference> usersToCheck = getUsersToCheck(query);
+
             SolrQuery solrQuery = createSolrQuery(filterQuery(query, SOLR));
+
+            // Make Solr keep only the documents the users may view, so that the results, the counts and the facets
+            // only consider them. Added after everything else so that nothing in the query can remove it.
+            if (this.rightsFilter.isEnabled()) {
+                for (DocumentReference user : new LinkedHashSet<>(usersToCheck)) {
+                    String filterQuery = this.rightsFilter.getFilterQuery(user);
+                    if (filterQuery != null) {
+                        solrQuery.addFilterQuery(filterQuery);
+                    }
+                }
+            }
 
             this.progress.startStep(query, "query.solr.progress.execute.execute", "Execute");
 
@@ -145,24 +163,10 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
 
             this.progress.startStep(query, "query.solr.progress.execute.filter", "Filter");
 
-            // Check access rights need to be checked before returning the response.
-            // FIXME: this is not really the best way, mostly because at this point all grouping operations
-            // have already been performed and any change on the result will not ensure that the grouping
-            // information (facets, highlighting, maxScore, etc.) is still relevant.
-            // A better way would be using a PostFilter as described in this article:
-            // http://java.dzone.com/articles/custom-security-filtering-solr
-            List<DocumentReference> usersToCheck = new ArrayList<>(2);
-            if (query instanceof SecureQuery secureQuery) {
-                if (secureQuery.isCurrentUserChecked()) {
-                    usersToCheck.add(xcontextProvider.get().getUserReference());
-                }
-                if (secureQuery.isCurrentAuthorChecked()) {
-                    usersToCheck.add(xcontextProvider.get().getAuthorReference());
-                }
-            } else {
-                usersToCheck.add(xcontextProvider.get().getUserReference());
-                usersToCheck.add(xcontextProvider.get().getAuthorReference());
-            }
+            // Check the access rights of the returned documents before returning the response, also when Solr already
+            // filtered them: this is the safety net for the cases the Solr filter doesn't cover (it's disabled, the
+            // index isn't fully migrated yet, security rules of extensions that can't be indexed).
+            // TODO: skip this check once the index is known to hold all the rules.
             if (!usersToCheck.isEmpty()) {
                 this.responseRightsFilterProvider.get().filter(response, usersToCheck);
             }
@@ -174,6 +178,24 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
             this.progress.popLevelProgress(query);
             this.progress.endStep(query);
         }
+    }
+
+    private List<DocumentReference> getUsersToCheck(Query query)
+    {
+        List<DocumentReference> usersToCheck = new ArrayList<>(2);
+        if (query instanceof SecureQuery secureQuery) {
+            if (secureQuery.isCurrentUserChecked()) {
+                usersToCheck.add(this.xcontextProvider.get().getUserReference());
+            }
+            if (secureQuery.isCurrentAuthorChecked()) {
+                usersToCheck.add(this.xcontextProvider.get().getAuthorReference());
+            }
+        } else {
+            usersToCheck.add(this.xcontextProvider.get().getUserReference());
+            usersToCheck.add(this.xcontextProvider.get().getAuthorReference());
+        }
+
+        return usersToCheck;
     }
 
     private SolrQuery createSolrQuery(Query query) throws QueryException

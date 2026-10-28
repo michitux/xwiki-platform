@@ -42,6 +42,7 @@ import org.xwiki.query.internal.DefaultQuery;
 import org.xwiki.query.internal.DefaultQueryExecutorManager;
 import org.xwiki.query.internal.DefaultQueryManager;
 import org.xwiki.search.solr.internal.api.SolrInstance;
+import org.xwiki.search.solr.internal.rights.SolrRightsFilter;
 import org.xwiki.security.authorization.AuthorizationManager;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.test.LogLevel;
@@ -132,6 +133,9 @@ class SolrQueryExecutorTest
     @MockComponent
     private JobProgressManager progress;
 
+    @MockComponent
+    private SolrRightsFilter rightsFilter;
+
     @InjectComponentManager
     private MockitoComponentManager componentManager;
 
@@ -173,6 +177,49 @@ class SolrQueryExecutorTest
             .when(oldcore.getSpyXWiki()).getAvailableLocales(oldcore.getXWikiContext());
 
         this.solrQueryExecutor.execute(query);
+    }
+
+    @Test
+    void rightsFilter(MockitoOldcore oldcore) throws Exception
+    {
+        DocumentReference userReference = new DocumentReference("xwiki", "XWiki", "user");
+        DocumentReference authorReference = new DocumentReference("xwiki", "XWiki", "author");
+        oldcore.getXWikiContext().setUserReference(userReference);
+        XWikiDocument currentDocument = new XWikiDocument(new DocumentReference("xwiki", "Space", "Page"));
+        currentDocument.setContentAuthorReference(authorReference);
+        oldcore.getXWikiContext().setDoc(currentDocument);
+
+        when(this.rightsFilter.isEnabled()).thenReturn(true);
+        when(this.rightsFilter.getFilterQuery(userReference)).thenReturn("userFilter");
+        // The author may view everything (e.g., superadmin).
+        when(this.rightsFilter.getFilterQuery(authorReference)).thenReturn(null);
+
+        List<SolrQuery> solrQueries = new ArrayList<>();
+        when(this.solrInstance.query(any(SolrQuery.class))).then(invocation -> {
+            solrQueries.add(invocation.getArgument(0));
+            QueryResponse response = mock(QueryResponse.class);
+            when(response.getResults()).thenReturn(new SolrDocumentList());
+            return response;
+        });
+
+        DefaultQuery query = new DefaultQuery("TestQuery", null);
+        query.bindValue("fq", "callerFilter");
+        query.checkCurrentUser(true);
+        query.checkCurrentAuthor(true);
+        this.solrQueryExecutor.execute(query);
+
+        // The same user is filtered once.
+        oldcore.getXWikiContext().setUserReference(authorReference);
+        when(this.rightsFilter.getFilterQuery(authorReference)).thenReturn("authorFilter");
+        this.solrQueryExecutor.execute(query);
+
+        // No filter when it's disabled.
+        when(this.rightsFilter.isEnabled()).thenReturn(false);
+        this.solrQueryExecutor.execute(query);
+
+        assertArrayEquals(new String[] {"callerFilter", "userFilter"}, solrQueries.get(0).getFilterQueries());
+        assertArrayEquals(new String[] {"callerFilter", "authorFilter"}, solrQueries.get(1).getFilterQueries());
+        assertArrayEquals(new String[] {"callerFilter"}, solrQueries.get(2).getFilterQueries());
     }
 
     @Test

@@ -870,6 +870,15 @@ distribution.automaticStartOnWiki=$xwikiPropertiesAutomaticStartOnWiki
 #-# The default is 1000.
 # solr.synchronizeBatchSize=1000
 
+#-# [Since 18.10.0RC1]
+#-# Indicates if Solr applies the view right of the current user (and author, when they are checked) inside the
+#-# queries, so that the results, their total number, the pagination and the facets only consider the documents they
+#-# may view. When disabled, the documents that may not be viewed are only removed from the returned results, which
+#-# makes the counts and facets wrong. Disable it if an extension grants view right in a way Solr doesn't know about,
+#-# as such documents would be missing from search results.
+#-# The default is:
+# solr.rightsFilter=true
+
 #-------------------------------------------------------------------------------------
 # Security
 #-------------------------------------------------------------------------------------
