@@ -48,6 +48,8 @@ public class SolrSearchPage extends ViewPage
 
     private static final By SEARCH_RESULTS = By.cssSelector("div.search-results > div.search-result");
 
+    private static final By TOTAL_RESULTS = By.cssSelector(".paginationFilter .totalResultsNo");
+
     @FindBy(id = "search-page-bar-input")
     private WebElement searchInput;
 
@@ -127,6 +129,22 @@ public class SolrSearchPage extends ViewPage
         return getDriver().findElementsWithoutWaiting(SEARCH_RESULTS).stream()
             .map(SolrSearchResult::new)
             .toList();
+    }
+
+    /**
+     * @return the total number of search results, on all pages
+     * @since 18.10.0RC1
+     */
+    public int getTotalResultsCount()
+    {
+        // The total is only displayed when there are several results. Both are part of the loaded page, so there is
+        // nothing to wait for.
+        List<WebElement> totalResults = getDriver().findElementsWithoutWaiting(TOTAL_RESULTS);
+        if (totalResults.isEmpty()) {
+            return getDriver().findElementsWithoutWaiting(SEARCH_RESULTS).size();
+        }
+
+        return Integer.parseInt(totalResults.get(0).getText().trim());
     }
 
     /**

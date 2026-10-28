@@ -456,4 +456,49 @@ class SolrSearchIT
         // The URI builder used to build the request URL treats curly braces as template variables, so encode them.
         return value.replace("{", "%7B").replace("}", "%7D");
     }
+
+    /**
+     * Verifies that the pages the user may not view are not counted in the results nor in the facets, so that the
+     * pagination and the facets match what the user can see.
+     */
+    @Test
+    @Order(9)
+    void restrictedPagesAreNotCounted(TestUtils setup) throws Exception
+    {
+        setup.loginAsSuperAdmin();
+
+        String user = "SolrRightsUser";
+        String password = "pass";
+        setup.createUser(user, password, null);
+
+        String matchedWord = "Vermillionesque";
+        SpaceReference publicSpace = new SpaceReference("xwiki", "SolrRightsPublic");
+        SpaceReference restrictedSpace = new SpaceReference("xwiki", "SolrRightsRestricted");
+        for (int i = 1; i <= 2; i++) {
+            setup.rest().savePage(new DocumentReference("Page" + i, publicSpace), matchedWord, "Public " + i);
+        }
+        for (int i = 1; i <= 3; i++) {
+            setup.rest().savePage(new DocumentReference("Page" + i, restrictedSpace), matchedWord, "Restricted " + i);
+        }
+        // Allowing view to the user denies it to everyone else.
+        setup.setRightsOnSpace(restrictedSpace, "", "XWiki." + user, "view", true);
+
+        new SolrTestUtils(setup).waitEmptyQueue();
+
+        // Guests only find the public pages, also in the total and in the facets.
+        setup.forceGuestUser();
+        SolrSearchPage searchPage = SolrSearchPage.gotoPage().search(matchedWord).setResultsPerPage(1, true);
+        assertEquals(1, searchPage.getSearchResults().size());
+        assertEquals(2, searchPage.getTotalResultsCount());
+        searchPage.toggleSpaceFacet();
+        assertEquals("SolrRightsPublic\n2", searchPage.getSpaceFacetContent());
+
+        // The user allowed to view the restricted space finds all the pages.
+        setup.login(user, password);
+        searchPage = SolrSearchPage.gotoPage().search(matchedWord).setResultsPerPage(1, true);
+        assertEquals(1, searchPage.getSearchResults().size());
+        assertEquals(5, searchPage.getTotalResultsCount());
+        searchPage.toggleSpaceFacet();
+        assertEquals("SolrRightsRestricted\n3\nSolrRightsPublic\n2", searchPage.getSpaceFacetContent());
+    }
 }
