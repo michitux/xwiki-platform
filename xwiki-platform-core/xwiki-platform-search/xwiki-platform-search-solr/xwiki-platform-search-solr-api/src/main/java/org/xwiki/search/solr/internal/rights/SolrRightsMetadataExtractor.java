@@ -145,6 +145,8 @@ public class SolrRightsMetadataExtractor
             addTokens(spaceReference, getSpaceKey(spaceReference), tokens);
         } else if (WIKI_DOC.equals(reference.getName()) && WIKI_SPACE.equals(spaceReference.getName())
             && spaceReference.getParent().getType() == EntityType.WIKI) {
+            // TODO: the reader adds a rule for the wiki owner, which comes from the wiki descriptor: changing the owner
+            // must also reindex XWiki.XWikiPreferences.
             addTokens(reference.getWikiReference(), getWikiKey(reference.getWikiReference()), tokens);
         }
 

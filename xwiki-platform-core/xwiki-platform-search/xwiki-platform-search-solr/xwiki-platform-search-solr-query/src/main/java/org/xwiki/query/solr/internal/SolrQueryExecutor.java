@@ -148,6 +148,10 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
 
             // Make Solr keep only the documents the users may view, so that the results, the counts and the facets
             // only consider them. Added after everything else so that nothing in the query can remove it.
+            // Query features that read the index directly still see the hidden documents: sub-queries such as {!join}
+            // or {!graph}, functions over index statistics (docfreq, termfreq...), the terms, spellcheck and more like
+            // this components, and JSON facets that change their domain. Queries built from untrusted input can't use
+            // them as long as they add the untrustedParameters/solr query filter (SolrUntrustedParametersQueryFilter).
             if (this.rightsFilter.isEnabled()) {
                 for (DocumentReference user : new LinkedHashSet<>(usersToCheck)) {
                     String filterQuery = this.rightsFilter.getFilterQuery(user);
