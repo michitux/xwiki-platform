@@ -159,6 +159,20 @@ public class DefaultSolrConfiguration implements SolrConfiguration
     public static final int SOLR_SYNCHRONIZE_BATCH_SIZE_DEFAULT = 1000;
 
     /**
+     * The name of the configuration property indicating if Solr applies the view right of the users in the queries.
+     *
+     * @since 18.10.0RC1
+     */
+    public static final String SOLR_RIGHTS_FILTER = "solr.rightsFilter";
+
+    /**
+     * Indicate if Solr applies the view right of the users in the queries by default.
+     *
+     * @since 18.10.0RC1
+     */
+    public static final boolean SOLR_RIGHTS_FILTER_DEFAULT = true;
+
+    /**
      * The name of the configuration property containing the batch size for the synchronization.
      */
     public static final String SOLR_SYNCHRONIZE_BATCH_SIZE = "solr.synchronizeBatchSize";
@@ -282,5 +296,11 @@ public class DefaultSolrConfiguration implements SolrConfiguration
     public int getSynchronizationBatchSize()
     {
         return this.configuration.getProperty(SOLR_SYNCHRONIZE_BATCH_SIZE, SOLR_SYNCHRONIZE_BATCH_SIZE_DEFAULT);
+    }
+
+    @Override
+    public boolean isRightsFilterEnabled()
+    {
+        return this.configuration.getProperty(SOLR_RIGHTS_FILTER, SOLR_RIGHTS_FILTER_DEFAULT);
     }
 }

@@ -135,4 +135,13 @@ class DefaultSolrConfigurationTest
 
         assertEquals(42, this.configuration.getSynchronizationBatchSize());
     }
+
+    @Test
+    void isRightsFilterEnabled()
+    {
+        when(this.source.getProperty(DefaultSolrConfiguration.SOLR_RIGHTS_FILTER,
+            DefaultSolrConfiguration.SOLR_RIGHTS_FILTER_DEFAULT)).thenReturn(false);
+
+        assertFalse(this.configuration.isRightsFilterEnabled());
+    }
 }
