@@ -492,6 +492,9 @@
           -->
       </arr>
     </listener>
+    <!-- XWIKI: prepare the data of the xwikirights filter for each searcher, before it serves queries -->
+    <listener event="newSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener"/>
+    <listener event="firstSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener"/>
     <listener event="firstSearcher" class="solr.QuerySenderListener">
       <arr name="queries">
         <!--
@@ -1007,6 +1010,8 @@
 
   <!-- A custom XWiki Query Parser Plugin that adds dynamic aliases for multilingual fields -->
   <queryParser name="xdismax" class="org.xwiki.search.solr.internal.XWikiDismaxQParserPlugin" />
+  <!-- XWIKI: the filter applying XWiki's view right ({!xwikirights ...}), prepared by the XWikiRightsSearcherListener -->
+  <queryParser name="xwikirights" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsQParserPlugin" />
 
   <!-- Function Parsers
 

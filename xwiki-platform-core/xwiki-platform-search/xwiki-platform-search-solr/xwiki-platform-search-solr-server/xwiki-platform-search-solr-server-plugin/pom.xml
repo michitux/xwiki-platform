@@ -40,8 +40,31 @@
 
     <!-- We need to make sure this module is compatible with the minimum version of Java supported by Solr -->
     <xwiki.java.version>${solr.minimum.java.version}</xwiki.java.version>
+    <!-- The embedded Solr core started by the rights filter tests logs to the console (startup warnings, Lucene's JVM
+         warnings, errors of the requests expected to fail) -->
+    <xwiki.surefire.captureconsole.skip>true</xwiki.surefire.captureconsole.skip>
   </properties>
   <dependencies>
+    <!-- The settlement of XWiki's authorization, shared with the rights filter. Must stay without dependencies, as it's
+         packaged next to this module in the lib/ directory of the search core. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-security-authorization-settlement</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Declared before solr-core so that tests running an embedded core use its private copy of Jersey, which
+         solr-core's managed dependencies exclude, and get the HTTP client the core container needs. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-search-solr-core-shaded</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.solr</groupId>
+      <artifactId>solr-solrj</artifactId>
+      <scope>provided</scope>
+    </dependency>
     <dependency>
       <groupId>org.apache.solr</groupId>
       <artifactId>solr-core</artifactId>
@@ -49,6 +72,12 @@
     </dependency>
 
     <!-- Test Dependencies -->
+    <!-- Needed to run an embedded core -->
+    <dependency>
+      <groupId>javax.servlet</groupId>
+      <artifactId>javax.servlet-api</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.xwiki.commons</groupId>
       <artifactId>xwiki-commons-tool-test-component</artifactId>
