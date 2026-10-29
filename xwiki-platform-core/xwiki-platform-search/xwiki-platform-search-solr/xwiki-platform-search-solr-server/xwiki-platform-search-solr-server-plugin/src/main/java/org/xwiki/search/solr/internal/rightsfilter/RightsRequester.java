@@ -56,6 +56,10 @@ public final class RightsRequester
 
     private final String cacheKey;
 
+    private final String settlementKey;
+
+    private final boolean global;
+
     /**
      * @param user the serialized reference of the user, {@code null} or empty for the guest user
      * @param encodedGroups the serialized references of all the groups of the user, encoded with
@@ -82,6 +86,8 @@ public final class RightsRequester
         keyParts.add(this.encodedRights);
         keyParts.add(StringListCodec.encode(this.groups));
         this.cacheKey = StringListCodec.encode(keyParts);
+        this.settlementKey = StringListCodec.encode(List.of(this.mainWikiKey, this.encodedRights));
+        this.global = this.user == null || this.mainWikiKey.equals(this.userWikiKey);
     }
 
     /**
@@ -117,6 +123,15 @@ public final class RightsRequester
     }
 
     /**
+     * @return a string covering the data of the requester that the levels of the settlement depend on: the main wiki
+     *     and the registered rights
+     */
+    public String getSettlementKey()
+    {
+        return this.settlementKey;
+    }
+
+    /**
      * @return the registered rights
      */
     public RightTable getRights()
@@ -129,7 +144,7 @@ public final class RightsRequester
      */
     public boolean isGlobal()
     {
-        return this.user == null || this.mainWikiKey.equals(this.userWikiKey);
+        return this.global;
     }
 
     /**
@@ -139,7 +154,7 @@ public final class RightsRequester
      */
     public boolean isDenyUndetermined(String wikiKey)
     {
-        return !isGlobal() && !wikiKey.equals(this.userWikiKey);
+        return !this.global && !wikiKey.equals(this.userWikiKey);
     }
 
     /**

@@ -304,7 +304,10 @@ public final class RightsFilterBenchmark
     {
         OUT.printf("%nBuild of the view after a commit (%d commits per change, each on top of the previous ones)%n",
             this.parameters.iterations);
-        OUT.printf("  %-36s %10s %10s %10s %16s%n", "", "median ms", "max ms", "segments", "verdicts kept");
+        OUT.printf("  (kept: the views keeping the generation, and the verdicts of a requester that stay settled; "
+            + "update: getting the verdicts of the requester in the new view)%n");
+        OUT.printf("  %-36s %10s %10s %9s %11s %10s %10s%n", "", "median ms", "max ms", "segments", "generation",
+            "verdicts", "update ms");
 
         BenchmarkIndex index = new BenchmarkIndex(this.parameters);
         Random random = new Random(this.parameters.seed);
@@ -361,8 +364,12 @@ public final class RightsFilterBenchmark
     private void benchmarkCommit(String name, IndexWriter writer, Change change) throws IOException
     {
         long[] times = new long[this.parameters.iterations];
+        long[] updates = new long[this.parameters.iterations];
         int kept = 0;
+        double keptVerdicts = 0;
+        RightsRequester requester = getRequesters().get(1).create();
         for (int i = 0; i < times.length; i++) {
+            settleAll(this.commitView, requester);
             change.apply(writer);
             DirectoryReader newReader = DirectoryReader.openIfChanged(this.commitReader, writer);
             this.commitReader.close();
@@ -371,14 +378,30 @@ public final class RightsFilterBenchmark
             long start = System.nanoTime();
             RightsView newView = this.commitBuilder.build(this.commitReader);
             times[i] = System.nanoTime() - start;
-            if (newView.getVerdictStore() == this.commitView.getVerdictStore()) {
+            if (newView.getGeneration() == this.commitView.getGeneration()) {
                 kept++;
             }
+            start = System.nanoTime();
+            byte[] verdicts = newView.getVerdicts(requester);
+            updates[i] = System.nanoTime() - start;
+            keptVerdicts += countSettled(verdicts) / (double) verdicts.length;
             this.commitView = newView;
         }
         Arrays.sort(times);
-        OUT.printf("  %-36s %10s %10.1f %10d %16s%n", name, ms(times), times[times.length - 1] / NANOS_PER_MILLI,
-            this.commitReader.leaves().size(), kept + "/" + times.length);
+        Arrays.sort(updates);
+        OUT.printf("  %-36s %10s %10.1f %9d %11s %9.2f%% %10s%n", name, ms(times),
+            times[times.length - 1] / NANOS_PER_MILLI, this.commitReader.leaves().size(), kept + "/" + times.length,
+            100 * keptVerdicts / times.length, ms(updates));
+    }
+
+    private static void settleAll(RightsView view, RightsRequester requester)
+    {
+        byte[] verdicts = view.getVerdicts(requester);
+        for (int entity = 0; entity < verdicts.length; entity++) {
+            if (verdicts[entity] == RightsView.UNKNOWN) {
+                view.settle(requester, verdicts, entity);
+            }
+        }
     }
 
     private static long scanRules(LeafReader reader) throws IOException
@@ -422,6 +445,16 @@ public final class RightsFilterBenchmark
                 }
             });
             OUT.printf("  %-28s %8.1f µs%n", requester.name, median(times) / 1000.0 / 1000);
+        }
+
+        OUT.printf("%nSettlement of all the entities for a new requester, without query%n");
+        for (Requester requester : getRequesters()) {
+            long[] times = time(() -> {
+                RightsRequester coldRequester = requester.create("xwiki:XWiki.Cold" + this.coldRequesters++);
+                settleAll(this.view, coldRequester);
+            });
+            OUT.printf("  %-28s %8.1f ms %8.2f µs per entity%n", requester.name, median(times) / NANOS_PER_MILLI,
+                median(times) / 1000.0 / this.view.getEntities().size());
         }
     }
 

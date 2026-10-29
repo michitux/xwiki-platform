@@ -21,6 +21,7 @@ package org.xwiki.search.solr.internal.rightsfilter;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -44,8 +45,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.security.settlement.internal.AccessState;
+import org.xwiki.security.settlement.internal.LevelType;
+import org.xwiki.security.settlement.internal.RightTable;
+import org.xwiki.security.settlement.internal.RightTableCodec;
 import org.xwiki.security.settlement.internal.RuleToken;
+import org.xwiki.security.settlement.internal.StringListCodec;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -77,6 +83,14 @@ class RightsViewBuilderTest
 
     private static final String GROUP = "xwiki:XWiki.Group";
 
+    private static final String OTHER_GROUP = "xwiki:XWiki.OtherGroup";
+
+    private static final String OTHER_PAGE = "xwiki:Other.Page";
+
+    private static final RightsRequester REQUESTER =
+        new RightsRequester("xwiki:XWiki.User", StringListCodec.encode(List.of(GROUP)), MAIN_WIKI,
+            RightTableCodec.encode(createRights()));
+
     private ByteBuffersDirectory directory;
 
     private IndexWriter writer;
@@ -101,6 +115,13 @@ class RightsViewBuilderTest
         }
         this.writer.close();
         this.directory.close();
+    }
+
+    private static RightTable createRights()
+    {
+        RightTable.Builder builder = new RightTable.Builder();
+        builder.add("view", AccessState.ALLOW, AccessState.DENY, true, EnumSet.allOf(LevelType.class));
+        return builder.build();
     }
 
     private static String allowView(String key, String group)
@@ -167,6 +188,20 @@ class RightsViewBuilderTest
             .orElse(null);
     }
 
+    /**
+     * @return the verdicts of the requester in the view, after settling all the entities
+     */
+    private static byte[] settleAll(RightsView view)
+    {
+        byte[] verdicts = view.getVerdicts(REQUESTER);
+        for (int entity = 0; entity < verdicts.length; entity++) {
+            if (verdicts[entity] == RightsView.UNKNOWN) {
+                view.settle(REQUESTER, verdicts, entity);
+            }
+        }
+        return verdicts;
+    }
+
     @Test
     void entitiesOfEscapedKeys() throws IOException
     {
@@ -216,14 +251,14 @@ class RightsViewBuilderTest
         index("other", "xwiki:Main.Other");
         RightsView contentChange = reopen();
         assertSame(first.getEntities(), contentChange.getEntities());
-        assertSame(first.getVerdictStore(), contentChange.getVerdictStore());
+        assertSame(first.getGeneration(), contentChange.getGeneration());
         assertSame(first.getOrdToEntity(0), contentChange.getOrdToEntity(0));
 
         // Re-indexing a document with the same rules too.
         index("secret", SECRET, allowView(SECRET, GROUP));
         RightsView sameRules = reopen();
         assertSame(first.getEntities(), sameRules.getEntities());
-        assertSame(first.getVerdictStore(), sameRules.getVerdictStore());
+        assertSame(first.getGeneration(), sameRules.getGeneration());
         assertEquals(SECRET, getEntityKey(sameRules, SECRET));
 
         // A new space entity is appended and patched into the existing segments, without changing the previous
@@ -235,14 +270,14 @@ class RightsViewBuilderTest
         assertEquals(SECRET, getEntityKey(newSpace, SECRET));
         assertEquals(MAIN_SPACE,
             newSpace.getEntities().get(newSpace.getEntities().get(secret).getParent()).getKey());
-        assertNotSame(first.getVerdictStore(), newSpace.getVerdictStore());
+        assertNotSame(first.getGeneration(), newSpace.getGeneration());
         assertEquals(MAIN_WIKI, getEntityKey(first, MAIN_HOME));
 
-        // A rule change keeps the indexes but drops the verdicts.
-        index("secret", SECRET, allowView(SECRET, "xwiki:XWiki.OtherGroup"));
+        // A rule change keeps the indexes, in a new generation.
+        index("secret", SECRET, allowView(SECRET, OTHER_GROUP));
         RightsView ruleChange = reopen();
         assertEquals(secret, ruleChange.getEntityIndex(SECRET));
-        assertNotSame(newSpace.getVerdictStore(), ruleChange.getVerdictStore());
+        assertNotSame(newSpace.getGeneration(), ruleChange.getGeneration());
 
         // Removing the rules keeps the entity, without rules.
         index("secret", SECRET);
@@ -256,7 +291,7 @@ class RightsViewBuilderTest
         this.writer.forceMerge(1);
         RightsView merged = reopen();
         assertSame(removed.getEntities(), merged.getEntities());
-        assertSame(removed.getVerdictStore(), merged.getVerdictStore());
+        assertSame(removed.getGeneration(), merged.getGeneration());
         assertEquals(MAIN_SPACE, getEntityKey(merged, MAIN_HOME));
     }
 
@@ -269,6 +304,7 @@ class RightsViewBuilderTest
             index(String.valueOf(i), docRef, allowView(docRef, GROUP));
         }
         RightsView view = reopen();
+        settleAll(view);
         // The pages and the main wiki.
         assertEquals(count + 1, view.getEntities().size());
 
@@ -279,6 +315,8 @@ class RightsViewBuilderTest
         RightsView compacted = reopen();
 
         assertEquals(2, compacted.getEntities().size());
+        // The entities are numbered again, so their verdicts are computed again.
+        assertArrayEquals(new byte[2], compacted.getVerdicts(REQUESTER));
         assertEquals(SECRET, getEntityKey(compacted, SECRET));
         assertEquals(MAIN_WIKI, getEntityKey(compacted, "xwiki:Main.Page0"));
     }
@@ -290,5 +328,97 @@ class RightsViewBuilderTest
         RightsView view = reopen();
 
         assertTrue(view.getEntities().get(view.getEntityIndex(MAIN_HOME)).isOpaque());
+    }
+
+    @Test
+    void verdictsFollowTheChangedEntities() throws IOException
+    {
+        index("home", MAIN_HOME);
+        index("secret", SECRET, allowView(SECRET, GROUP));
+        index("other", OTHER_PAGE, allowView(OTHER_PAGE, GROUP));
+        RightsView first = reopen();
+        int secret = first.getEntityIndex(SECRET);
+        int other = first.getEntityIndex(OTHER_PAGE);
+        int mainWiki = first.getEntityIndex(MAIN_WIKI);
+        byte[] firstVerdicts = settleAll(first);
+        assertEquals(RightsView.ALLOW, firstVerdicts[secret]);
+
+        // Commits that don't change any rule keep the verdicts.
+        index("home", MAIN_HOME);
+        assertSame(firstVerdicts, reopen().getVerdicts(REQUESTER));
+
+        // A changed document: only its verdict is computed again.
+        index("secret", SECRET, allowView(SECRET, OTHER_GROUP));
+        RightsView changed = reopen();
+        byte[] changedVerdicts = changed.getVerdicts(REQUESTER);
+        assertNotSame(firstVerdicts, changedVerdicts);
+        assertEquals(RightsView.UNKNOWN, changedVerdicts[secret]);
+        assertEquals(RightsView.ALLOW, changedVerdicts[other]);
+        assertEquals(RightsView.ALLOW, changedVerdicts[mainWiki]);
+        assertEquals(RightsView.DENY, changed.settle(REQUESTER, changedVerdicts, secret));
+        // The searcher of the previous generation, still open, keeps its own verdicts.
+        assertSame(firstVerdicts, first.getVerdicts(REQUESTER));
+        assertEquals(RightsView.ALLOW, firstVerdicts[secret]);
+
+        // A new space: the verdicts of the entities below it are computed again.
+        settleAll(changed);
+        index("preferences", MAIN_PREFERENCES, allowView(MAIN_SPACE, GROUP));
+        RightsView newSpace = reopen();
+        byte[] newSpaceVerdicts = newSpace.getVerdicts(REQUESTER);
+        assertEquals(changed.getEntities().size() + 1, newSpaceVerdicts.length);
+        assertEquals(RightsView.UNKNOWN, newSpaceVerdicts[secret]);
+        assertEquals(RightsView.UNKNOWN, newSpaceVerdicts[newSpace.getEntityIndex(MAIN_SPACE)]);
+        assertEquals(RightsView.ALLOW, newSpaceVerdicts[other]);
+        assertEquals(RightsView.ALLOW, newSpaceVerdicts[mainWiki]);
+        // Only the verdicts of the last two generations are kept.
+        byte[] recomputed = first.getVerdicts(REQUESTER);
+        assertNotSame(firstVerdicts, recomputed);
+        assertArrayEquals(new byte[first.getEntities().size()], recomputed);
+
+        // The rules of the main wiki apply everywhere.
+        settleAll(newSpace);
+        index("wiki", "xwiki:XWiki.XWikiPreferences", allowView(MAIN_WIKI, GROUP));
+        RightsView mainWikiChange = reopen();
+        assertArrayEquals(new byte[mainWikiChange.getEntities().size()], mainWikiChange.getVerdicts(REQUESTER));
+    }
+
+    @Test
+    void mergedSegmentsKeepTheGeneration() throws IOException
+    {
+        index("secret", SECRET, allowView(SECRET, GROUP));
+        reopen();
+        index("other", OTHER_PAGE, allowView(OTHER_PAGE, GROUP));
+        RightsView beforeMerge = reopen();
+        assertEquals(2, this.reader.leaves().size());
+
+        this.writer.getConfig().setMergePolicy(new TieredMergePolicy());
+        this.writer.forceMerge(1);
+        RightsView merged = reopen();
+        assertEquals(1, this.reader.leaves().size());
+        assertSame(beforeMerge.getGeneration(), merged.getGeneration());
+
+        // The rules of the merged segment are still known when the rows of the old segments are gone.
+        index("secret", SECRET);
+        RightsView removed = reopen();
+        assertTrue(removed.getEntities().get(removed.getEntityIndex(SECRET)).getRules().isEmpty());
+        assertEquals(1, removed.getEntities().get(removed.getEntityIndex(OTHER_PAGE)).getRules().size());
+    }
+
+    @Test
+    void sameRulesInManyRowsAreSharedAndCounted() throws IOException
+    {
+        String rule = allowView(SECRET, GROUP);
+        index("1", SECRET, rule);
+        index("2", SECRET, rule);
+        RightsView view = reopen();
+        RightsEntity entity = view.getEntities().get(view.getEntityIndex(SECRET));
+        assertEquals(1, entity.getRules().size());
+
+        // The rule stays as long as one row holds it.
+        index("1", SECRET);
+        assertSame(view.getGeneration(), reopen().getGeneration());
+        index("2", SECRET);
+        RightsView removed = reopen();
+        assertTrue(removed.getEntities().get(removed.getEntityIndex(SECRET)).getRules().isEmpty());
     }
 }

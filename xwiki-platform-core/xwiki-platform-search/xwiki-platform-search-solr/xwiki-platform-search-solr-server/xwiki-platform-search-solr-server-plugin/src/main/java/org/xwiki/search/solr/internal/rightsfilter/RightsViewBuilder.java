@@ -22,8 +22,8 @@ package org.xwiki.search.solr.internal.rightsfilter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,8 +38,6 @@ import org.apache.lucene.index.TermsEnum;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.FixedBitSet;
 import org.apache.lucene.util.StringHelper;
-import org.xwiki.search.solr.internal.rightsfilter.SegmentRules.IndexedRule;
-import org.xwiki.security.settlement.internal.RuleToken;
 
 /**
  * Builds the {@link RightsView} of each searcher of a core from the indexed data: the rules indexed in the
@@ -47,21 +45,19 @@ import org.xwiki.security.settlement.internal.RuleToken;
  * <p>
  * The builder keeps its state between the searchers of the core, so that a commit only costs what it changes:
  * <ul>
- * <li>the rules and the wikis of each segment are read once, as long as the segment lives ({@link SegmentRules});</li>
- * <li>a commit that doesn't change which rows with rules are live (the most frequent case: content changes) only
- * reads the new segments, and keeps the entities and the computed verdicts;</li>
- * <li>otherwise, the live rules are compared per entity, so that re-indexing a row with unchanged rules, or merging
- * segments, still keeps the verdicts;</li>
- * <li>the entities keep their index across searchers: new ones are appended and the ordinal arrays of the existing
+ * <li>the rules of each segment are read once, as long as the segment lives, and each distinct rule is decoded once
+ * for all the segments ({@link RuleDictionary});</li>
+ * <li>each rule counts the live rows holding it, updated from the rows of the new and removed segments, and the rows
+ * deleted since the last searcher: only the entities of these rows are compared, so that content changes, re-indexing
+ * rows with the same rules and merging segments keep the {@link RightsGeneration};</li>
+ * <li>the entities keep their index across generations: new ones are appended and the ordinal arrays of the existing
  * segments are patched over the documents of the new entities only, while entities without rules anymore are kept as
  * empty tombstones until they're too many and the indexes are compacted;</li>
- * <li>the ordinal arrays of new segments are built by a merge-join of the sorted terms with the sorted entity keys.
+ * <li>the ordinal arrays of new segments are built by a merge-join of the sorted terms with the sorted entity keys;
  * </li>
+ * <li>each new generation records the entities that changed ({@link EntityChanges}), so that the verdicts of the
+ * requesters are updated instead of computed again ({@link RightsVerdicts}).</li>
  * </ul>
- * TODO: a change of the rules of an entity, or a new entity, still drops all the verdicts. The full design (see the
- * "Solr rights" proposal) clears only the verdicts that depend on the changed entities: the slot of a changed leaf
- * entity, or the slots of the entities below a changed non-leaf entity, with a guard against queries of older searchers
- * writing verdicts computed with the old rules into the shared arrays.
  *
  * @version $Id$
  * @since 18.10.0RC1
@@ -82,8 +78,18 @@ public final class RightsViewBuilder
 
     private static final int MIN_COMPACTED_TOMBSTONES = 1000;
 
+    /**
+     * The number of changed entities that are remembered to update verdicts of older generations: older verdicts are
+     * computed again.
+     */
+    private static final int MAX_REMEMBERED_CHANGES = 10_000;
+
+    private final RightsVerdicts verdicts;
+
     /** The data of the segments of the last searcher, by core cache key. */
     private Map<Object, SegmentState> segments = new HashMap<>();
+
+    private RuleDictionary dictionary = new RuleDictionary();
 
     /** The key of each entity, by index. */
     private List<String> keys = new ArrayList<>();
@@ -94,8 +100,8 @@ public final class RightsViewBuilder
     /** The entities, replaced (not modified) when they change. */
     private List<RightsEntity> entities = new ArrayList<>();
 
-    /** The encoded live rules of each entity, in evaluation order, by index. */
-    private List<List<String>> entityRules = new ArrayList<>();
+    /** The live rules of each entity, in evaluation order, by index. */
+    private List<List<IndexedRule>> entityRules = new ArrayList<>();
 
     /** The entity keys in byte order, with the index of each and whether it's a wiki or a space. */
     private BytesRef[] sortedKeys = new BytesRef[0];
@@ -104,9 +110,11 @@ public final class RightsViewBuilder
 
     private boolean[] sortedContainers = new boolean[0];
 
-    private RightsVerdicts verdicts = new RightsVerdicts(0);
+    private RightsGeneration generation = new RightsGeneration(List.of(), Map.of(), this.sortedKeys,
+        this.sortedIndexes, new EntityChanges(0, null, null));
 
-    private boolean initialized;
+    /** {@code true} when the entities are numbered from scratch, which the verdicts can't be updated over. */
+    private boolean renumbered = true;
 
     /**
      * The data of a segment: its rules, the rows with rules that were live in the last searcher, and its ordinal array
@@ -127,6 +135,22 @@ public final class RightsViewBuilder
     }
 
     /**
+     * Use a verdict cache of the default size.
+     */
+    public RightsViewBuilder()
+    {
+        this(new RightsVerdicts());
+    }
+
+    /**
+     * @param verdicts the cache of the verdicts of the requesters
+     */
+    public RightsViewBuilder(RightsVerdicts verdicts)
+    {
+        this.verdicts = verdicts;
+    }
+
+    /**
      * Build the view of a new searcher, reusing what was computed for the previous searchers.
      *
      * @param reader the reader of the searcher
@@ -140,8 +164,8 @@ public final class RightsViewBuilder
         } catch (IOException | RuntimeException e) {
             // Start again from scratch at the next searcher, as the state may be partially updated.
             this.segments = new HashMap<>();
+            this.dictionary = new RuleDictionary();
             resetEntities();
-            this.initialized = false;
             throw e;
         }
     }
@@ -152,6 +176,7 @@ public final class RightsViewBuilder
         this.indexes = new HashMap<>();
         this.entities = new ArrayList<>();
         this.entityRules = new ArrayList<>();
+        this.renumbered = true;
         for (SegmentState state : this.segments.values()) {
             state.ordToEntity = null;
         }
@@ -161,7 +186,8 @@ public final class RightsViewBuilder
     {
         List<LeafReaderContext> leaves = reader.leaves();
         SegmentState[] leafStates = new SegmentState[leaves.size()];
-        boolean liveRulesChanged = updateSegments(leaves, leafStates);
+        Set<String> touchedEntities = new HashSet<>();
+        updateSegments(leaves, leafStates, touchedEntities);
 
         Set<String> wikiKeys = new TreeSet<>();
         for (SegmentState state : leafStates) {
@@ -169,9 +195,8 @@ public final class RightsViewBuilder
         }
 
         List<Integer> addedEntities = List.of();
-        if (!this.initialized || liveRulesChanged || !this.indexes.keySet().containsAll(wikiKeys)) {
-            addedEntities = updateEntities(leafStates, wikiKeys);
-            this.initialized = true;
+        if (!touchedEntities.isEmpty() || !this.indexes.keySet().containsAll(wikiKeys)) {
+            addedEntities = updateEntities(touchedEntities, wikiKeys);
         }
 
         int[][] ordToEntity = new int[leaves.size()][];
@@ -186,42 +211,54 @@ public final class RightsViewBuilder
             ordToEntity[leaf.ord] = state.ordToEntity;
         }
 
-        return new RightsView(this.entities, this.indexes, ordToEntity, this.verdicts);
+        return new RightsView(this.generation, ordToEntity, this.verdicts);
     }
 
     /**
-     * Get the state of each segment of the searcher, reading the new segments.
-     *
-     * @return {@code true} if the rows with rules that are live changed since the last searcher
+     * Get the state of each segment of the searcher, reading the new segments, and update the number of live rows of
+     * each rule: the rules of the new segments are counted before the rules of the removed ones are discounted, so
+     * that the rules of merged segments stay known.
      */
-    private boolean updateSegments(List<LeafReaderContext> leaves, SegmentState[] leafStates) throws IOException
+    private void updateSegments(List<LeafReaderContext> leaves, SegmentState[] leafStates,
+        Set<String> touchedEntities) throws IOException
     {
-        boolean changed = false;
         Map<Object, SegmentState> newSegments = new HashMap<>();
         for (LeafReaderContext leaf : leaves) {
             LeafReader leafReader = leaf.reader();
             Object key = getSegmentKey(leafReader);
             SegmentState state = this.segments.get(key);
             if (state == null) {
-                state = new SegmentState(SegmentRules.read(leafReader));
+                state = new SegmentState(SegmentRules.read(leafReader, this.dictionary));
+                state.liveRows = new FixedBitSet(0);
             }
             FixedBitSet liveRows = state.rules.getLiveRows(leafReader.getLiveDocs());
-            if (state.liveRows == null ? liveRows.cardinality() > 0 : !liveRows.equals(state.liveRows)) {
-                changed = true;
+            if (!liveRows.equals(state.liveRows)) {
+                updateLiveRows(state, liveRows, touchedEntities);
             }
-            state.liveRows = liveRows;
             newSegments.put(key, state);
             leafStates[leaf.ord] = state;
         }
         for (Map.Entry<Object, SegmentState> entry : this.segments.entrySet()) {
-            if (!newSegments.containsKey(entry.getKey()) && entry.getValue().liveRows.cardinality() > 0) {
-                // A segment with live rules is gone.
-                changed = true;
+            if (!newSegments.containsKey(entry.getKey())) {
+                SegmentState state = entry.getValue();
+                state.rules.addLiveRows(state.liveRows, -1, touchedEntities);
+                state.rules.release(this.dictionary);
             }
         }
         this.segments = newSegments;
+    }
 
-        return changed;
+    private static void updateLiveRows(SegmentState state, FixedBitSet liveRows, Set<String> touchedEntities)
+    {
+        FixedBitSet previous = FixedBitSet.ensureCapacity(state.liveRows, liveRows.length());
+        // Rows of a segment are only ever deleted, but count both ways to not depend on it.
+        FixedBitSet deleted = previous.clone();
+        deleted.andNot(liveRows);
+        FixedBitSet added = liveRows.clone();
+        added.andNot(previous);
+        state.rules.addLiveRows(deleted, -1, touchedEntities);
+        state.rules.addLiveRows(added, 1, touchedEntities);
+        state.liveRows = liveRows;
     }
 
     private static Object getSegmentKey(LeafReader reader)
@@ -232,45 +269,47 @@ public final class RightsViewBuilder
     }
 
     /**
-     * Update the entities from the live rules.
+     * Update the entities whose live rules may have changed, and add the new wikis.
      *
      * @return the indexes of the entities added without changing the indexes of the existing ones, to patch the
      *     existing ordinal arrays with
      */
-    private List<Integer> updateEntities(SegmentState[] leafStates, Set<String> wikiKeys)
+    private List<Integer> updateEntities(Set<String> touchedEntities, Set<String> wikiKeys)
     {
-        Map<String, List<IndexedRule>> liveRules = getLiveRules(leafStates);
-        Set<String> newKeys = getNewKeys(liveRules, wikiKeys);
         Map<Integer, List<IndexedRule>> changedEntities = new HashMap<>();
-        int tombstones = getChangedEntities(liveRules, changedEntities);
+        Set<String> newKeys = getNewKeys(touchedEntities, wikiKeys, changedEntities);
         if (newKeys.isEmpty() && changedEntities.isEmpty()) {
             // Only rows moved (re-indexed with the same rules, merged segments): keep everything.
             return List.of();
         }
 
-        List<Integer> addedEntities;
-        if (tombstones > MIN_COMPACTED_TOMBSTONES && tombstones > MAX_TOMBSTONE_RATIO * this.keys.size()) {
+        if (needsCompaction(changedEntities)) {
             // Number all the entities again, without the ones that don't declare rules anymore.
             resetEntities();
-            newKeys = getNewKeys(liveRules, wikiKeys);
             changedEntities.clear();
-            addedEntities = List.of();
-        } else {
-            addedEntities = new ArrayList<>(newKeys.size());
+            newKeys = getNewKeys(this.dictionary.getLiveEntityKeys(), wikiKeys, changedEntities);
+        }
+
+        List<Integer> addedEntities = new ArrayList<>(newKeys.size());
+        if (!this.renumbered) {
             for (int i = 0; i < newKeys.size(); i++) {
                 addedEntities.add(this.keys.size() + i);
             }
         }
 
-        applyChanges(newKeys, changedEntities, liveRules);
+        applyChanges(newKeys, changedEntities);
 
         return addedEntities;
     }
 
     /**
-     * @return the wikis and the entities declaring rules that aren't known yet, sorted
+     * Compare the live rules of the touched entities with their current rules.
+     *
+     * @param changedEntities collects the known entities whose rules changed, with their new rules
+     * @return the new wikis and the new entities declaring rules, sorted
      */
-    private Set<String> getNewKeys(Map<String, List<IndexedRule>> liveRules, Set<String> wikiKeys)
+    private Set<String> getNewKeys(Set<String> touchedEntities, Set<String> wikiKeys,
+        Map<Integer, List<IndexedRule>> changedEntities)
     {
         Set<String> newKeys = new TreeSet<>();
         for (String wikiKey : wikiKeys) {
@@ -278,81 +317,75 @@ public final class RightsViewBuilder
                 newKeys.add(wikiKey);
             }
         }
-        for (String key : liveRules.keySet()) {
-            if (!this.indexes.containsKey(key) && EntityKeys.getWikiKey(key) != null) {
-                newKeys.add(key);
+        for (String key : touchedEntities) {
+            List<IndexedRule> rules = this.dictionary.getLiveRules(key);
+            Integer index = this.indexes.get(key);
+            if (index == null) {
+                if (!rules.isEmpty() && EntityKeys.getWikiKey(key) != null) {
+                    newKeys.add(key);
+                }
+            } else if (!rules.equals(this.entityRules.get(index))) {
+                changedEntities.put(index, rules);
             }
         }
         return newKeys;
     }
 
     /**
-     * Find the known entities whose rules changed, including the ones that don't declare rules anymore.
-     *
-     * @return the number of entities that aren't wikis and don't declare rules anymore
+     * @return {@code true} if the entities that aren't wikis and don't declare rules anymore are too many
      */
-    private int getChangedEntities(Map<String, List<IndexedRule>> liveRules,
-        Map<Integer, List<IndexedRule>> changedEntities)
+    private boolean needsCompaction(Map<Integer, List<IndexedRule>> changedEntities)
     {
         int tombstones = 0;
         for (int index = 0; index < this.keys.size(); index++) {
-            List<IndexedRule> rules = liveRules.getOrDefault(this.keys.get(index), List.of());
-            if (!this.entityRules.get(index).equals(encode(rules))) {
-                changedEntities.put(index, rules);
-            }
+            List<IndexedRule> rules = changedEntities.getOrDefault(index, this.entityRules.get(index));
             if (rules.isEmpty() && this.entities.get(index).getKind() != EntityKeys.Kind.WIKI) {
                 tombstones++;
             }
         }
-        return tombstones;
+        return tombstones > MIN_COMPACTED_TOMBSTONES && tombstones > MAX_TOMBSTONE_RATIO * this.keys.size();
     }
 
-    private static Map<String, List<IndexedRule>> getLiveRules(SegmentState[] leafStates)
-    {
-        Map<String, List<IndexedRule>> liveRules = new HashMap<>();
-        for (SegmentState state : leafStates) {
-            FixedBitSet liveRows = state.liveRows;
-            for (int row = 0; row < liveRows.length(); row++) {
-                if (liveRows.get(row)) {
-                    for (IndexedRule rule : state.rules.getRules(row)) {
-                        liveRules.computeIfAbsent(rule.getToken().getEntityKey(), key -> new ArrayList<>()).add(rule);
-                    }
-                }
-            }
-        }
-        // The evaluation order, and a stable order for comparing the rules of the entities.
-        for (List<IndexedRule> rules : liveRules.values()) {
-            rules.sort(Comparator.comparingInt((IndexedRule rule) -> rule.getToken().getSequence())
-                .thenComparing(IndexedRule::getEncoded));
-        }
-        return liveRules;
-    }
-
-    private static List<String> encode(List<IndexedRule> rules)
-    {
-        List<String> encoded = new ArrayList<>(rules.size());
-        for (IndexedRule rule : rules) {
-            encoded.add(rule.getEncoded());
-        }
-        return encoded;
-    }
-
-    private void applyChanges(Set<String> newKeys, Map<Integer, List<IndexedRule>> changedEntities,
-        Map<String, List<IndexedRule>> liveRules)
+    private void applyChanges(Set<String> newKeys, Map<Integer, List<IndexedRule>> changedEntities)
     {
         // Copy what the views of the previous searchers use, before changing it.
         List<String> newKeyList = new ArrayList<>(this.keys);
         Map<String, Integer> newIndexes = new HashMap<>(this.indexes);
-        List<List<String>> newEntityRules = new ArrayList<>(this.entityRules);
+        List<List<IndexedRule>> newEntityRules = new ArrayList<>(this.entityRules);
         for (String key : newKeys) {
             newIndexes.put(key, newKeyList.size());
             newKeyList.add(key);
-            newEntityRules.add(encode(liveRules.getOrDefault(key, List.of())));
+            newEntityRules.add(this.dictionary.getLiveRules(key));
         }
+        Set<String> changedKeys = new HashSet<>(newKeys);
         for (Map.Entry<Integer, List<IndexedRule>> entry : changedEntities.entrySet()) {
-            newEntityRules.set(entry.getKey(), encode(entry.getValue()));
+            newEntityRules.set(entry.getKey(), entry.getValue());
+            changedKeys.add(newKeyList.get(entry.getKey()));
         }
 
+        this.entities = updateEntityObjects(newKeys, changedEntities, newKeyList, newIndexes, newEntityRules);
+        this.keys = newKeyList;
+        this.indexes = newIndexes;
+        this.entityRules = newEntityRules;
+        sortKeys();
+
+        // The verdicts depending on a new or changed entity are the ones of the entity and of the entities below it,
+        // which includes the entities whose parent is a new container.
+        EntityChanges changes = new EntityChanges(this.generation.getNumber() + 1,
+            this.renumbered ? null : changedKeys, this.generation.getChanges());
+        changes.truncate(MAX_REMEMBERED_CHANGES);
+        this.generation =
+            new RightsGeneration(this.entities, this.indexes, this.sortedKeys, this.sortedIndexes, changes);
+        this.renumbered = false;
+    }
+
+    /**
+     * @return a copy of the entities, with the new and changed ones, and the new parents
+     */
+    private List<RightsEntity> updateEntityObjects(Set<String> newKeys,
+        Map<Integer, List<IndexedRule>> changedEntities, List<String> newKeyList, Map<String, Integer> newIndexes,
+        List<List<IndexedRule>> newEntityRules)
+    {
         // A new wiki or space can become the parent of existing entities, so compute all the parents again in that
         // case. Otherwise, only the new and changed entities are created.
         boolean newContainer = newKeys.stream().anyMatch(key -> EntityKeys.getKind(key) != EntityKeys.Kind.DOCUMENT);
@@ -361,7 +394,7 @@ public final class RightsViewBuilder
             boolean isNew = index >= this.entities.size();
             String key = newKeyList.get(index);
             if (isNew || changedEntities.containsKey(index)) {
-                RightsEntity entity = createEntity(key, liveRules.getOrDefault(key, List.of()), newIndexes);
+                RightsEntity entity = createEntity(key, newEntityRules.get(index), newIndexes);
                 if (isNew) {
                     newEntities.add(entity);
                 } else {
@@ -375,14 +408,7 @@ public final class RightsViewBuilder
                 }
             }
         }
-
-        this.keys = newKeyList;
-        this.indexes = newIndexes;
-        this.entityRules = newEntityRules;
-        this.entities = newEntities;
-        sortKeys();
-        // TODO: only clear the verdicts that depend on the changed entities (see the class documentation).
-        this.verdicts = new RightsVerdicts(newEntities.size());
+        return newEntities;
     }
 
     private static RightsEntity createEntity(String key, List<IndexedRule> rules, Map<String, Integer> indexes)
@@ -390,15 +416,14 @@ public final class RightsViewBuilder
         List<EntityRule> entityRules = new ArrayList<>(rules.size());
         boolean opaque = false;
         for (IndexedRule rule : rules) {
-            RuleToken token = rule.getToken();
-            if (token.isOpaque()) {
+            if (rule.getRule() == null) {
                 opaque = true;
             } else {
-                entityRules.add(new EntityRule(token));
+                entityRules.add(rule.getRule());
             }
         }
 
-        return new RightsEntity(key, entityRules, opaque, getParent(key, indexes));
+        return new RightsEntity(key, List.copyOf(entityRules), opaque, getParent(key, indexes));
     }
 
     private static int getParent(String key, Map<String, Integer> indexes)
@@ -412,7 +437,6 @@ public final class RightsViewBuilder
 
         return -1;
     }
-
     private void sortKeys()
     {
         Integer[] order = new Integer[this.keys.size()];
