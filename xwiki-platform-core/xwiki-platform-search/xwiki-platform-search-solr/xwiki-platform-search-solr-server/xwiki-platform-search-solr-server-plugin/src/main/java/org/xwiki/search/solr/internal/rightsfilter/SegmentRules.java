@@ -35,59 +35,23 @@ import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.FixedBitSet;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.xwiki.security.settlement.internal.RuleToken;
 
 /**
  * The rights data of one segment that doesn't depend on the other segments: the rules indexed by each of its rows,
  * whether deleted or not, and the wikis of its rows. A segment never changes, only the deletion of its rows does, so
- * this data is read once and kept as long as the segment lives.
+ * this data is read once and kept as long as the segment lives. The rules themselves are shared with the other
+ * segments through the {@link RuleDictionary} of the core.
  *
  * @version $Id$
  * @since 18.10.0RC1
  */
 public final class SegmentRules
 {
-    private static final Logger LOGGER = LoggerFactory.getLogger(SegmentRules.class);
-
     private final int[] docs;
 
     private final IndexedRule[][] rules;
 
     private final Set<String> wikiKeys;
-
-    /**
-     * A rule as indexed: the decoded token, and its encoded form which identifies it.
-     */
-    public static final class IndexedRule
-    {
-        private final RuleToken token;
-
-        private final String encoded;
-
-        IndexedRule(RuleToken token, String encoded)
-        {
-            this.token = token;
-            this.encoded = encoded;
-        }
-
-        /**
-         * @return the decoded rule
-         */
-        public RuleToken getToken()
-        {
-            return this.token;
-        }
-
-        /**
-         * @return the indexed value of the rule, which identifies it
-         */
-        public String getEncoded()
-        {
-            return this.encoded;
-        }
-    }
 
     private SegmentRules(int[] docs, IndexedRule[][] rules, Set<String> wikiKeys)
     {
@@ -98,26 +62,36 @@ public final class SegmentRules
 
     /**
      * @param reader the reader of the segment
+     * @param dictionary the rules of the core, which get a reference for each row holding them
      * @return the rules and the wikis of the segment
      * @throws IOException if the segment can't be read
      */
-    public static SegmentRules read(LeafReader reader) throws IOException
+    public static SegmentRules read(LeafReader reader, RuleDictionary dictionary) throws IOException
     {
         List<Integer> docs = new ArrayList<>();
         List<IndexedRule[]> rules = new ArrayList<>();
         SortedSetDocValues values = DocValues.getSortedSet(reader, RightsViewBuilder.RULES_FIELD);
         SortedDocValues docRefs = DocValues.getSorted(reader, RightsViewBuilder.DOCREF_FIELD);
+        // The rule of each ordinal of the segment, so that a value held by many rows is looked up once. Values that
+        // can't be decoded are looked up for each row, as their rule depends on the document of the row.
+        IndexedRule[] ordRules = new IndexedRule[(int) values.getValueCount()];
+        boolean[] invalidOrds = new boolean[ordRules.length];
         for (int doc = values.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = values.nextDoc()) {
             IndexedRule[] rowRules = new IndexedRule[values.docValueCount()];
             for (int i = 0; i < rowRules.length; i++) {
-                String encoded = values.lookupOrd(values.nextOrd()).utf8ToString();
-                RuleToken token = decode(encoded);
-                if (token == null) {
-                    // Fail closed on the document holding the invalid rule.
-                    LOGGER.warn("Invalid rule [{}], hiding the document holding it", encoded);
-                    token = RuleToken.opaque(getDocRef(docRefs, doc), 0);
+                int ord = (int) values.nextOrd();
+                IndexedRule rule = ordRules[ord];
+                if (rule != null) {
+                    rule.retain();
+                } else if (!invalidOrds[ord]) {
+                    rule = dictionary.retain(values.lookupOrd(ord).utf8ToString());
+                    ordRules[ord] = rule;
+                    invalidOrds[ord] = rule == null;
                 }
-                rowRules[i] = new IndexedRule(token, encoded);
+                if (rule == null) {
+                    rule = dictionary.retainInvalid(getDocRef(docRefs, doc), values.lookupOrd(ord).utf8ToString());
+                }
+                rowRules[i] = rule;
             }
             docs.add(doc);
             rules.add(rowRules);
@@ -125,16 +99,6 @@ public final class SegmentRules
 
         return new SegmentRules(docs.stream().mapToInt(Integer::intValue).toArray(),
             rules.toArray(new IndexedRule[0][]), readWikis(reader));
-    }
-
-    private static RuleToken decode(String encoded)
-    {
-        try {
-            RuleToken token = RuleToken.decode(encoded);
-            return EntityKeys.getWikiKey(token.getEntityKey()) != null ? token : null;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 
     private static String getDocRef(SortedDocValues docRefs, int doc) throws IOException
@@ -171,23 +135,6 @@ public final class SegmentRules
     }
 
     /**
-     * @return the number of rows with rules, deleted or not
-     */
-    public int size()
-    {
-        return this.docs.length;
-    }
-
-    /**
-     * @param row the index of a row with rules
-     * @return the rules of the row
-     */
-    public IndexedRule[] getRules(int row)
-    {
-        return this.rules[row];
-    }
-
-    /**
      * @param liveDocs the live documents of the segment, {@code null} if none is deleted
      * @return the rows with rules (by index) that are live
      */
@@ -200,6 +147,39 @@ public final class SegmentRules
             }
         }
         return live;
+    }
+
+    /**
+     * Count the given rows as live (or not live anymore) in the rules they hold.
+     *
+     * @param rows the rows with rules, by index
+     * @param delta 1 if the rows became live, -1 if they aren't live anymore
+     * @param touchedEntities collects the keys of the entities of the rules
+     */
+    public void addLiveRows(FixedBitSet rows, int delta, Set<String> touchedEntities)
+    {
+        for (int row = 0; row < rows.length(); row++) {
+            if (rows.get(row)) {
+                for (IndexedRule rule : this.rules[row]) {
+                    rule.addLiveRows(delta);
+                    touchedEntities.add(rule.getEntityKey());
+                }
+            }
+        }
+    }
+
+    /**
+     * Remove the references of the rows of the segment to their rules, when the segment is gone.
+     *
+     * @param dictionary the rules of the core
+     */
+    public void release(RuleDictionary dictionary)
+    {
+        for (IndexedRule[] rowRules : this.rules) {
+            for (IndexedRule rule : rowRules) {
+                dictionary.release(rule);
+            }
+        }
     }
 
     /**

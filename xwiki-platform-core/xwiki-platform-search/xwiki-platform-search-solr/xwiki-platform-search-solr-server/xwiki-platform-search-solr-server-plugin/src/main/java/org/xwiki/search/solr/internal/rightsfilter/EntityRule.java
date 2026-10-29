@@ -19,8 +19,11 @@
  */
 package org.xwiki.search.solr.internal.rightsfilter;
 
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import org.xwiki.security.settlement.internal.AccessState;
 import org.xwiki.security.settlement.internal.RuleToken;
@@ -37,21 +40,30 @@ public final class EntityRule
 
     private final Set<String> rights;
 
+    private final boolean guest;
+
     private final Set<String> users;
 
     private final Set<String> groups;
 
     /**
      * @param token the decoded token, which must not be opaque
+     * @param interner returns the shared instance of a string, as the same rights and groups appear in many rules
      */
-    public EntityRule(RuleToken token)
+    public EntityRule(RuleToken token, UnaryOperator<String> interner)
     {
         this.state = token.getState();
-        this.rights = new HashSet<>(token.getRights());
-        // TODO: intern the subjects in a dictionary shared by all the entities of the core, as the same groups appear
-        // in many rules.
-        this.users = new HashSet<>(token.getUsers());
-        this.groups = new HashSet<>(token.getGroups());
+        this.rights = intern(token.getRights(), interner);
+        this.guest = token.getUsers().contains(null);
+        this.users = intern(token.getUsers(), interner);
+        this.groups = intern(token.getGroups(), interner);
+    }
+
+    private static Set<String> intern(Collection<String> values, UnaryOperator<String> interner)
+    {
+        // The immutable sets are compact, which matters as most rules have one or two values.
+        return values.stream().filter(Objects::nonNull).map(interner)
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -77,7 +89,7 @@ public final class EntityRule
      */
     public boolean matchUser(String user)
     {
-        return this.users.contains(user);
+        return user == null ? this.guest : this.users.contains(user);
     }
 
     /**

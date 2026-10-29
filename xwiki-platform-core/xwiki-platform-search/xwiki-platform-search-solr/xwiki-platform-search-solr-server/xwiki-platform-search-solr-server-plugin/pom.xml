@@ -70,6 +70,12 @@
       <artifactId>solr-core</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- The cache of the verdicts, provided by Solr -->
+    <dependency>
+      <groupId>com.github.ben-manes.caffeine</groupId>
+      <artifactId>caffeine</artifactId>
+      <scope>provided</scope>
+    </dependency>
 
     <!-- Test Dependencies -->
     <!-- Needed to run an embedded core -->
