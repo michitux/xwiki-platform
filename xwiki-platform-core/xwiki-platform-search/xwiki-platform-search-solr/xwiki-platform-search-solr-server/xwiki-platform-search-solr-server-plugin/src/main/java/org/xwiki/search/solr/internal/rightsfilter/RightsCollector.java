@@ -43,7 +43,7 @@ public class RightsCollector extends DelegatingCollector
 
     private final RightsView view;
 
-    private final byte[] verdicts;
+    private final int[] verdicts;
 
     private SortedDocValues docRefs;
 
@@ -91,7 +91,7 @@ public class RightsCollector extends DelegatingCollector
             return;
         }
 
-        byte verdict = this.verdicts[entity];
+        byte verdict = VerdictArrays.get(this.verdicts, entity);
         if (verdict == RightsView.UNKNOWN) {
             verdict = this.view.settle(this.requester, this.verdicts, entity);
         }

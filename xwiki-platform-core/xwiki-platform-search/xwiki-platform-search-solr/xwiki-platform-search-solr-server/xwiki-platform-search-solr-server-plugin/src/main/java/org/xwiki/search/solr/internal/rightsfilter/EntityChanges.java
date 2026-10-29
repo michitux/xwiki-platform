@@ -20,7 +20,6 @@
 package org.xwiki.search.solr.internal.rightsfilter;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -73,13 +72,13 @@ public final class EntityChanges
     /**
      * Update verdicts computed for an older generation to the generation of these changes.
      *
-     * @param verdicts the verdicts, indexed by entity
+     * @param verdicts the verdicts (see {@link VerdictArrays})
      * @param since the number of the generation of the verdicts
      * @param entityCount the number of entities of the generation of these changes
      * @param mainWikiKey the key of the main wiki of the requester of the verdicts
      * @return a copy of the verdicts without the ones that may have changed, or {@code null} if they can't be updated
      */
-    public byte[] update(byte[] verdicts, long since, int entityCount, String mainWikiKey)
+    public int[] update(int[] verdicts, long since, int entityCount, String mainWikiKey)
     {
         List<int[]> cleared = new ArrayList<>();
         EntityChanges changes = this;
@@ -95,10 +94,10 @@ public final class EntityChanges
             return null;
         }
 
-        byte[] updated = Arrays.copyOf(verdicts, entityCount);
+        int[] updated = VerdictArrays.copyOf(verdicts, entityCount);
         for (int[] entities : cleared) {
             for (int entity : entities) {
-                updated[entity] = RightsView.UNKNOWN;
+                VerdictArrays.clear(updated, entity);
             }
         }
         return updated;

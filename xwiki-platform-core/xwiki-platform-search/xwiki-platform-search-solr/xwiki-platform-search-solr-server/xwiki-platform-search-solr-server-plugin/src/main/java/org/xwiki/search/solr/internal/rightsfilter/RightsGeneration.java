@@ -115,7 +115,7 @@ public final class RightsGeneration
      * @return the verdicts for this generation, without the ones that may have changed since the given generation, or
      *     {@code null} if they can't be updated
      */
-    public byte[] update(RightsRequester requester, byte[] verdicts, long generation)
+    public int[] update(RightsRequester requester, int[] verdicts, long generation)
     {
         return this.changes.update(verdicts, generation, this.entities.size(), requester.getMainWikiKey());
     }
