@@ -87,6 +87,9 @@ class RightsViewBuilderTest
 
     private static final String OTHER_PAGE = "xwiki:Other.Page";
 
+    /** A page whose key starts with the key of the Main space without being below it. */
+    private static final String MAIN_SIBLING = "xwiki:MainOther.Page";
+
     private static final RightsRequester REQUESTER =
         new RightsRequester("xwiki:XWiki.User", StringListCodec.encode(List.of(GROUP)), MAIN_WIKI,
             RightTableCodec.encode(createRights()));
@@ -181,11 +184,22 @@ class RightsViewBuilderTest
      */
     private static String getExpectedEntityKey(RightsView view, String docRef)
     {
-        if (view.getEntityIndex(docRef) >= 0) {
+        if (indexOf(view, docRef) >= 0) {
             return docRef;
         }
-        return EntityKeys.getAncestorKeys(docRef).stream().filter(key -> view.getEntityIndex(key) >= 0).findFirst()
+        return EntityKeys.getAncestorKeys(docRef).stream().filter(key -> indexOf(view, key) >= 0).findFirst()
             .orElse(null);
+    }
+
+    private static int indexOf(RightsView view, String key)
+    {
+        List<RightsEntity> entities = view.getEntities();
+        for (int index = 0; index < entities.size(); index++) {
+            if (entities.get(index).getKey().equals(key)) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -235,7 +249,7 @@ class RightsViewBuilderTest
             assertEquals(getExpectedEntityKey(view, docRef), getEntityKey(view, docRef), docRef);
         }
 
-        RightsEntity spaceAB = view.getEntities().get(view.getEntityIndex(SPACE_A_B));
+        RightsEntity spaceAB = view.getEntities().get(indexOf(view, SPACE_A_B));
         assertEquals(SPACE_A, view.getEntities().get(spaceAB.getParent()).getKey());
     }
 
@@ -245,7 +259,7 @@ class RightsViewBuilderTest
         index("home", MAIN_HOME);
         index("secret", SECRET, allowView(SECRET, GROUP));
         RightsView first = reopen();
-        int secret = first.getEntityIndex(SECRET);
+        int secret = indexOf(first, SECRET);
 
         // A content change keeps the entities and the verdicts, and the array of the unchanged segment.
         index("other", "xwiki:Main.Other");
@@ -265,7 +279,7 @@ class RightsViewBuilderTest
         // views.
         index("preferences", MAIN_PREFERENCES, allowView(MAIN_SPACE, GROUP));
         RightsView newSpace = reopen();
-        assertEquals(secret, newSpace.getEntityIndex(SECRET));
+        assertEquals(secret, indexOf(newSpace, SECRET));
         assertEquals(MAIN_SPACE, getEntityKey(newSpace, MAIN_HOME));
         assertEquals(SECRET, getEntityKey(newSpace, SECRET));
         assertEquals(MAIN_SPACE,
@@ -276,13 +290,13 @@ class RightsViewBuilderTest
         // A rule change keeps the indexes, in a new generation.
         index("secret", SECRET, allowView(SECRET, OTHER_GROUP));
         RightsView ruleChange = reopen();
-        assertEquals(secret, ruleChange.getEntityIndex(SECRET));
+        assertEquals(secret, indexOf(ruleChange, SECRET));
         assertNotSame(newSpace.getGeneration(), ruleChange.getGeneration());
 
         // Removing the rules keeps the entity, without rules.
         index("secret", SECRET);
         RightsView removed = reopen();
-        assertEquals(secret, removed.getEntityIndex(SECRET));
+        assertEquals(secret, indexOf(removed, SECRET));
         assertTrue(removed.getEntities().get(secret).getRules().isEmpty());
         assertEquals(SECRET, getEntityKey(removed, SECRET));
 
@@ -327,7 +341,7 @@ class RightsViewBuilderTest
         index("home", MAIN_HOME, "invalid");
         RightsView view = reopen();
 
-        assertTrue(view.getEntities().get(view.getEntityIndex(MAIN_HOME)).isOpaque());
+        assertTrue(view.getEntities().get(indexOf(view, MAIN_HOME)).isOpaque());
     }
 
     @Test
@@ -336,10 +350,11 @@ class RightsViewBuilderTest
         index("home", MAIN_HOME);
         index("secret", SECRET, allowView(SECRET, GROUP));
         index("other", OTHER_PAGE, allowView(OTHER_PAGE, GROUP));
+        index("sibling", MAIN_SIBLING, allowView(MAIN_SIBLING, GROUP));
         RightsView first = reopen();
-        int secret = first.getEntityIndex(SECRET);
-        int other = first.getEntityIndex(OTHER_PAGE);
-        int mainWiki = first.getEntityIndex(MAIN_WIKI);
+        int secret = indexOf(first, SECRET);
+        int other = indexOf(first, OTHER_PAGE);
+        int mainWiki = indexOf(first, MAIN_WIKI);
         byte[] firstVerdicts = settleAll(first);
         assertEquals(RightsView.ALLOW, firstVerdicts[secret]);
 
@@ -367,8 +382,9 @@ class RightsViewBuilderTest
         byte[] newSpaceVerdicts = newSpace.getVerdicts(REQUESTER);
         assertEquals(changed.getEntities().size() + 1, newSpaceVerdicts.length);
         assertEquals(RightsView.UNKNOWN, newSpaceVerdicts[secret]);
-        assertEquals(RightsView.UNKNOWN, newSpaceVerdicts[newSpace.getEntityIndex(MAIN_SPACE)]);
+        assertEquals(RightsView.UNKNOWN, newSpaceVerdicts[indexOf(newSpace, MAIN_SPACE)]);
         assertEquals(RightsView.ALLOW, newSpaceVerdicts[other]);
+        assertEquals(RightsView.ALLOW, newSpaceVerdicts[indexOf(newSpace, MAIN_SIBLING)]);
         assertEquals(RightsView.ALLOW, newSpaceVerdicts[mainWiki]);
         // Only the verdicts of the last two generations are kept.
         byte[] recomputed = first.getVerdicts(REQUESTER);
@@ -400,8 +416,8 @@ class RightsViewBuilderTest
         // The rules of the merged segment are still known when the rows of the old segments are gone.
         index("secret", SECRET);
         RightsView removed = reopen();
-        assertTrue(removed.getEntities().get(removed.getEntityIndex(SECRET)).getRules().isEmpty());
-        assertEquals(1, removed.getEntities().get(removed.getEntityIndex(OTHER_PAGE)).getRules().size());
+        assertTrue(removed.getEntities().get(indexOf(removed, SECRET)).getRules().isEmpty());
+        assertEquals(1, removed.getEntities().get(indexOf(removed, OTHER_PAGE)).getRules().size());
     }
 
     @Test
@@ -411,7 +427,7 @@ class RightsViewBuilderTest
         index("1", SECRET, rule);
         index("2", SECRET, rule);
         RightsView view = reopen();
-        RightsEntity entity = view.getEntities().get(view.getEntityIndex(SECRET));
+        RightsEntity entity = view.getEntities().get(indexOf(view, SECRET));
         assertEquals(1, entity.getRules().size());
 
         // The rule stays as long as one row holds it.
@@ -419,6 +435,45 @@ class RightsViewBuilderTest
         assertSame(view.getGeneration(), reopen().getGeneration());
         index("2", SECRET);
         RightsView removed = reopen();
-        assertTrue(removed.getEntities().get(removed.getEntityIndex(SECRET)).getRules().isEmpty());
+        assertTrue(removed.getEntities().get(indexOf(removed, SECRET)).getRules().isEmpty());
+    }
+
+    @Test
+    void incrementalEntitiesMatchAFreshBuild() throws IOException
+    {
+        List<String> docRefs = new ArrayList<>(List.of("xwiki:A.B.Page", "xwiki:A\\.B.Page", "xwiki:A.Page",
+            "xwiki:A\\\\.Page", "xwiki:AB.Page", "xwiki:A.B.C.Page", "sub:A.B.C.Page"));
+        for (int i = 0; i < docRefs.size(); i++) {
+            index("page" + i, docRefs.get(i));
+        }
+        reopen();
+
+        // Entities added one commit at a time, the spaces after the entities below them.
+        List<List<String>> additions = List.of(List.of("xwiki:A.B.C.Page", "xwiki:A.B.C.Page"),
+            List.of("xwiki:A.B", "xwiki:A.B"), List.of("xwiki:A.B.WebPreferences", SPACE_A_B),
+            List.of("xwiki:A\\.B.WebPreferences", "xwiki:A\\.B."), List.of("xwiki:A.WebPreferences", SPACE_A),
+            List.of("sub:A.B.WebPreferences", "sub:A.B."), List.of("xwiki:A.B.C.WebPreferences", "xwiki:A.B.C."));
+        for (int i = 0; i < additions.size(); i++) {
+            List<String> addition = additions.get(i);
+            index("rules" + i, addition.get(0), allowView(addition.get(1), GROUP));
+            docRefs.add(addition.get(0));
+            RightsView incremental = reopen();
+            RightsView fresh = new RightsViewBuilder().build(this.reader);
+
+            for (String docRef : docRefs) {
+                assertEquals(getEntityKey(fresh, docRef), getEntityKey(incremental, docRef), docRef);
+            }
+            for (RightsEntity entity : fresh.getEntities()) {
+                RightsEntity incrementalEntity = incremental.getEntities().get(indexOf(incremental, entity.getKey()));
+                assertEquals(getParentKey(fresh, entity), getParentKey(incremental, incrementalEntity),
+                    entity.getKey());
+            }
+            assertEquals(fresh.getEntities().size(), incremental.getEntities().size());
+        }
+    }
+
+    private static String getParentKey(RightsView view, RightsEntity entity)
+    {
+        return entity.getParent() >= 0 ? view.getEntities().get(entity.getParent()).getKey() : null;
     }
 }

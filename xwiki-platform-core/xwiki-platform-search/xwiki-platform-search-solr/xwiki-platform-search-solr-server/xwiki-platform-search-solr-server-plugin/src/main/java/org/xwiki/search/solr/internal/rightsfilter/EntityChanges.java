@@ -19,13 +19,18 @@
  */
 package org.xwiki.search.solr.internal.rightsfilter;
 
-import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 /**
- * The entities whose rules changed from one {@link RightsGeneration} to the next, linked to the changes of the previous
- * generations, so that verdicts computed for an older generation can be updated instead of computed again. The oldest
- * changes are forgotten once the newer ones reach a given number of entities.
+ * The verdicts that may have changed from one {@link RightsGeneration} to the next, linked to the changes of the
+ * previous generations, so that verdicts computed for an older generation can be updated instead of computed again.
+ * The changes are recorded as the indexes of the entities whose verdicts to clear, which stay valid in the next
+ * generations: entities keep their index until they are all numbered again, and the entities added later have no
+ * verdict in older generations. The oldest changes are forgotten once the newer ones reach a given number of indexes,
+ * which bounds the work of updating verdicts.
  *
  * @version $Id$
  * @since 18.10.0RC1
@@ -34,21 +39,26 @@ public final class EntityChanges
 {
     private final long generation;
 
-    private final Set<String> keys;
+    private final int[] clearedEntities;
+
+    private final Set<String> changedWikis;
 
     /** The changes of the previous generation, {@code null} once forgotten. */
     private volatile EntityChanges previous;
 
     /**
      * @param generation the number of the generation these changes lead to
-     * @param keys the keys of the entities that are new or whose rules changed, {@code null} if all the entities were
-     *     numbered again, which makes the verdicts of the previous generations unusable
+     * @param clearedEntities the indexes of the entities whose verdicts may have changed, {@code null} if all the
+     *     entities were numbered again, which makes the verdicts of the previous generations unusable
+     * @param changedWikis the keys of the wikis whose rules changed or that are new, as the rules of the main wiki
+     *     apply to all the entities
      * @param previous the changes that led to the previous generation, or {@code null} if there is none
      */
-    public EntityChanges(long generation, Set<String> keys, EntityChanges previous)
+    public EntityChanges(long generation, int[] clearedEntities, Set<String> changedWikis, EntityChanges previous)
     {
         this.generation = generation;
-        this.keys = keys;
+        this.clearedEntities = clearedEntities;
+        this.changedWikis = changedWikis;
         this.previous = previous;
     }
 
@@ -61,42 +71,50 @@ public final class EntityChanges
     }
 
     /**
-     * @param since the number of an older generation
-     * @return the keys of the entities that changed after the given generation, up to this one, or {@code null} if
-     *     they are unknown
+     * Update verdicts computed for an older generation to the generation of these changes.
+     *
+     * @param verdicts the verdicts, indexed by entity
+     * @param since the number of the generation of the verdicts
+     * @param entityCount the number of entities of the generation of these changes
+     * @param mainWikiKey the key of the main wiki of the requester of the verdicts
+     * @return a copy of the verdicts without the ones that may have changed, or {@code null} if they can't be updated
      */
-    public Set<String> getKeysSince(long since)
+    public byte[] update(byte[] verdicts, long since, int entityCount, String mainWikiKey)
     {
-        if (since > this.generation) {
+        List<int[]> cleared = new ArrayList<>();
+        EntityChanges changes = this;
+        while (changes != null && changes.generation > since) {
+            if (changes.clearedEntities == null || changes.changedWikis.contains(mainWikiKey)) {
+                return null;
+            }
+            cleared.add(changes.clearedEntities);
+            changes = changes.previous;
+        }
+        if (changes == null || changes.generation != since) {
+            // The changes following the given generation were forgotten, or it's a newer generation.
             return null;
         }
 
-        Set<String> result = new HashSet<>();
-        for (EntityChanges changes = this; changes != null; changes = changes.previous) {
-            if (changes.generation == since) {
-                return result;
+        byte[] updated = Arrays.copyOf(verdicts, entityCount);
+        for (int[] entities : cleared) {
+            for (int entity : entities) {
+                updated[entity] = RightsView.UNKNOWN;
             }
-            if (changes.keys == null) {
-                return null;
-            }
-            result.addAll(changes.keys);
         }
-
-        // The changes following the given generation were forgotten.
-        return null;
+        return updated;
     }
 
     /**
-     * Forget the oldest changes so that the kept ones don't cover more than the given number of keys.
+     * Forget the oldest changes so that the kept ones don't clear more than the given number of verdicts.
      *
-     * @param maxKeys the maximum number of keys of the kept changes
+     * @param maxCleared the maximum number of indexes of the kept changes
      */
-    public void truncate(int maxKeys)
+    public void truncate(int maxCleared)
     {
         int total = 0;
         for (EntityChanges changes = this; changes != null; changes = changes.previous) {
-            total += changes.keys != null ? changes.keys.size() : 0;
-            if (changes.keys == null || total >= maxKeys) {
+            total += changes.clearedEntities != null ? changes.clearedEntities.length : 0;
+            if (changes.clearedEntities == null || total >= maxCleared) {
                 // The changes before can't be used anymore.
                 changes.previous = null;
                 return;

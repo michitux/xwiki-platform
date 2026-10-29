@@ -349,7 +349,7 @@ public final class RightsFilterBenchmark
                 String key;
                 do {
                     key = index.spaceKey(random.nextInt(this.parameters.spaces));
-                } while (this.commitView.getEntityIndex(key) >= 0);
+                } while (isEntity(this.commitView, key));
                 w.addDocuments(index.rows(key + "WebPreferences",
                     BenchmarkIndex.restrictedSpaceRules(key, BenchmarkIndex.groupKey(0)), 1));
             });
@@ -392,6 +392,11 @@ public final class RightsFilterBenchmark
         OUT.printf("  %-36s %10s %10.1f %9d %11s %9.2f%% %10s%n", name, ms(times),
             times[times.length - 1] / NANOS_PER_MILLI, this.commitReader.leaves().size(), kept + "/" + times.length,
             100 * keptVerdicts / times.length, ms(updates));
+    }
+
+    private static boolean isEntity(RightsView view, String key)
+    {
+        return view.getEntities().stream().anyMatch(entity -> entity.getKey().equals(key));
     }
 
     private static void settleAll(RightsView view, RightsRequester requester)

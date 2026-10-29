@@ -20,16 +20,12 @@
 package org.xwiki.search.solr.internal.rightsfilter;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.lucene.util.BytesRef;
-import org.apache.lucene.util.StringHelper;
 import org.xwiki.security.settlement.internal.AccessState;
 import org.xwiki.security.settlement.internal.DefaultSettlement;
 import org.xwiki.security.settlement.internal.LevelType;
@@ -57,11 +53,7 @@ public final class RightsGeneration
 
     private final List<RightsEntity> entities;
 
-    private final Map<String, Integer> entityIndexes;
-
-    private final BytesRef[] sortedKeys;
-
-    private final int[] sortedIndexes;
+    private final Map<String, Integer> wikiIndexes;
 
     private final EntityChanges changes;
 
@@ -70,18 +62,13 @@ public final class RightsGeneration
 
     /**
      * @param entities the entities declaring rights, and all the wikis
-     * @param entityIndexes the index of each entity by key
-     * @param sortedKeys the keys of the entities in byte order
-     * @param sortedIndexes the index of the entity of each sorted key
+     * @param wikiIndexes the index of each wiki by key
      * @param changes the changes that led to this generation
      */
-    public RightsGeneration(List<RightsEntity> entities, Map<String, Integer> entityIndexes, BytesRef[] sortedKeys,
-        int[] sortedIndexes, EntityChanges changes)
+    public RightsGeneration(List<RightsEntity> entities, Map<String, Integer> wikiIndexes, EntityChanges changes)
     {
         this.entities = entities;
-        this.entityIndexes = entityIndexes;
-        this.sortedKeys = sortedKeys;
-        this.sortedIndexes = sortedIndexes;
+        this.wikiIndexes = wikiIndexes;
         this.changes = changes;
     }
 
@@ -110,12 +97,12 @@ public final class RightsGeneration
     }
 
     /**
-     * @param key the key of an entity
-     * @return the index of the entity, or -1 if it's unknown
+     * @param wikiKey the key of a wiki
+     * @return the index of the wiki, or -1 if it's unknown
      */
-    public int getEntityIndex(String key)
+    public int getWikiIndex(String wikiKey)
     {
-        Integer index = this.entityIndexes.get(key);
+        Integer index = this.wikiIndexes.get(wikiKey);
         return index != null ? index : -1;
     }
 
@@ -130,39 +117,7 @@ public final class RightsGeneration
      */
     public byte[] update(RightsRequester requester, byte[] verdicts, long generation)
     {
-        Set<String> changedKeys = this.changes.getKeysSince(generation);
-        // The rules of the main wiki apply to all the entities.
-        if (changedKeys == null || changedKeys.contains(requester.getMainWikiKey())) {
-            return null;
-        }
-
-        byte[] updated = Arrays.copyOf(verdicts, this.entities.size());
-        for (String key : changedKeys) {
-            clearDependents(updated, key);
-        }
-        return updated;
-    }
-
-    /**
-     * Forget the verdicts that depend on the rules of an entity: the verdict of the entity, and of the entities below
-     * it. The keys being escaped, the keys of the entities below a wiki or a space are the keys starting with its key,
-     * which follow it in byte order.
-     */
-    private void clearDependents(byte[] verdicts, String key)
-    {
-        BytesRef prefix = new BytesRef(key);
-        int position = Arrays.binarySearch(this.sortedKeys, prefix);
-        if (EntityKeys.getKind(key) == EntityKeys.Kind.DOCUMENT) {
-            if (position >= 0) {
-                verdicts[this.sortedIndexes[position]] = RightsView.UNKNOWN;
-            }
-        } else {
-            for (int i = position >= 0 ? position : -position - 1;
-                i < this.sortedKeys.length && StringHelper.startsWith(this.sortedKeys[i], prefix); i++)
-            {
-                verdicts[this.sortedIndexes[i]] = RightsView.UNKNOWN;
-            }
-        }
+        return this.changes.update(verdicts, generation, this.entities.size(), requester.getMainWikiKey());
     }
 
     /**
@@ -207,7 +162,7 @@ public final class RightsGeneration
             this.rights = requester.getRights();
             this.view = this.rights.indexOf(VIEW_RIGHT);
             this.mainWikiKey = requester.getMainWikiKey();
-            this.mainWiki = getEntityIndex(this.mainWikiKey);
+            this.mainWiki = getWikiIndex(this.mainWikiKey);
             this.settlement = new DefaultSettlement<>(new Adapter(this.rights));
             this.levels = new List[getEntities().size()];
         }

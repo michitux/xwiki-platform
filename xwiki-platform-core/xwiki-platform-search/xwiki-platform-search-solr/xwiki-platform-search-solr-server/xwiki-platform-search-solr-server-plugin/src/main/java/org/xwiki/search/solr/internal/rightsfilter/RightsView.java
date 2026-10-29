@@ -80,15 +80,6 @@ public final class RightsView
     }
 
     /**
-     * @param key the key of an entity
-     * @return the index of the entity, or -1 if it's unknown
-     */
-    public int getEntityIndex(String key)
-    {
-        return this.generation.getEntityIndex(key);
-    }
-
-    /**
      * @param segment the ordinal of the segment in the searcher
      * @return the index of the lowest entity declaring rights for each {@code docref} ordinal of the segment, or
      *     {@code null} if the segment is unknown

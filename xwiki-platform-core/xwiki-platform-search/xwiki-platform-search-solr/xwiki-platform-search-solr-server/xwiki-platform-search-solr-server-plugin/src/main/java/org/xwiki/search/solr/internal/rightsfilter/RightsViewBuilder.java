@@ -53,10 +53,12 @@ import org.apache.lucene.util.StringHelper;
  * <li>the entities keep their index across generations: new ones are appended and the ordinal arrays of the existing
  * segments are patched over the documents of the new entities only, while entities without rules anymore are kept as
  * empty tombstones until they're too many and the indexes are compacted;</li>
+ * <li>the keys of the entities, their indexes and their rules are private to the builder and updated in place, the new
+ * keys being merged into the sorted keys; only the list of the entities, which the views use, is copied;</li>
  * <li>the ordinal arrays of new segments are built by a merge-join of the sorted terms with the sorted entity keys;
  * </li>
- * <li>each new generation records the entities that changed ({@link EntityChanges}), so that the verdicts of the
- * requesters are updated instead of computed again ({@link RightsVerdicts}).</li>
+ * <li>each new generation records the indexes of the entities whose verdicts may have changed ({@link EntityChanges}),
+ * so that the verdicts of the requesters are updated instead of computed again ({@link RightsVerdicts}).</li>
  * </ul>
  *
  * @version $Id$
@@ -79,10 +81,10 @@ public final class RightsViewBuilder
     private static final int MIN_COMPACTED_TOMBSTONES = 1000;
 
     /**
-     * The number of changed entities that are remembered to update verdicts of older generations: older verdicts are
-     * computed again.
+     * The number of verdicts to clear that are remembered to update verdicts of older generations, which bounds the
+     * work of an update: older verdicts are computed again.
      */
-    private static final int MAX_REMEMBERED_CHANGES = 10_000;
+    private static final int MAX_REMEMBERED_CHANGES = 100_000;
 
     private final RightsVerdicts verdicts;
 
@@ -94,14 +96,20 @@ public final class RightsViewBuilder
     /** The key of each entity, by index. */
     private List<String> keys = new ArrayList<>();
 
-    /** The index of each entity, by key, replaced (not modified) when entities are added. */
+    /** The index of each entity, by key. */
     private Map<String, Integer> indexes = new HashMap<>();
 
-    /** The entities, replaced (not modified) when they change. */
-    private List<RightsEntity> entities = new ArrayList<>();
+    /** The index of each wiki, by key. */
+    private Map<String, Integer> wikiIndexes = new HashMap<>();
 
     /** The live rules of each entity, in evaluation order, by index. */
     private List<List<IndexedRule>> entityRules = new ArrayList<>();
+
+    /** The number of entities that aren't wikis and don't declare rules anymore. */
+    private int tombstones;
+
+    /** The entities, replaced (not modified) when they change, as the views of the previous searchers use them. */
+    private List<RightsEntity> entities = new ArrayList<>();
 
     /** The entity keys in byte order, with the index of each and whether it's a wiki or a space. */
     private BytesRef[] sortedKeys = new BytesRef[0];
@@ -110,8 +118,8 @@ public final class RightsViewBuilder
 
     private boolean[] sortedContainers = new boolean[0];
 
-    private RightsGeneration generation = new RightsGeneration(List.of(), Map.of(), this.sortedKeys,
-        this.sortedIndexes, new EntityChanges(0, null, null));
+    private RightsGeneration generation =
+        new RightsGeneration(List.of(), Map.of(), new EntityChanges(0, null, Set.of(), null));
 
     /** {@code true} when the entities are numbered from scratch, which the verdicts can't be updated over. */
     private boolean renumbered = true;
@@ -174,8 +182,13 @@ public final class RightsViewBuilder
     {
         this.keys = new ArrayList<>();
         this.indexes = new HashMap<>();
-        this.entities = new ArrayList<>();
+        this.wikiIndexes = new HashMap<>();
         this.entityRules = new ArrayList<>();
+        this.tombstones = 0;
+        this.entities = new ArrayList<>();
+        this.sortedKeys = new BytesRef[0];
+        this.sortedIndexes = new int[0];
+        this.sortedContainers = new boolean[0];
         this.renumbered = true;
         for (SegmentState state : this.segments.values()) {
             state.ordToEntity = null;
@@ -336,100 +349,162 @@ public final class RightsViewBuilder
      */
     private boolean needsCompaction(Map<Integer, List<IndexedRule>> changedEntities)
     {
-        int tombstones = 0;
-        for (int index = 0; index < this.keys.size(); index++) {
-            List<IndexedRule> rules = changedEntities.getOrDefault(index, this.entityRules.get(index));
-            if (rules.isEmpty() && this.entities.get(index).getKind() != EntityKeys.Kind.WIKI) {
-                tombstones++;
+        int count = countTombstones(changedEntities);
+        return count > MIN_COMPACTED_TOMBSTONES && count > MAX_TOMBSTONE_RATIO * this.keys.size();
+    }
+
+    /**
+     * @return the number of tombstones once the given changes are applied
+     */
+    private int countTombstones(Map<Integer, List<IndexedRule>> changedEntities)
+    {
+        int count = this.tombstones;
+        for (Map.Entry<Integer, List<IndexedRule>> entry : changedEntities.entrySet()) {
+            if (EntityKeys.getKind(this.keys.get(entry.getKey())) != EntityKeys.Kind.WIKI) {
+                boolean wasEmpty = this.entityRules.get(entry.getKey()).isEmpty();
+                if (wasEmpty != entry.getValue().isEmpty()) {
+                    count += wasEmpty ? -1 : 1;
+                }
             }
         }
-        return tombstones > MIN_COMPACTED_TOMBSTONES && tombstones > MAX_TOMBSTONE_RATIO * this.keys.size();
+        return count;
     }
 
     private void applyChanges(Set<String> newKeys, Map<Integer, List<IndexedRule>> changedEntities)
     {
-        // Copy what the views of the previous searchers use, before changing it.
-        List<String> newKeyList = new ArrayList<>(this.keys);
-        Map<String, Integer> newIndexes = new HashMap<>(this.indexes);
-        List<List<IndexedRule>> newEntityRules = new ArrayList<>(this.entityRules);
+        boolean renumbering = this.renumbered;
+        int firstNew = this.keys.size();
+        this.tombstones = countTombstones(changedEntities);
         for (String key : newKeys) {
-            newIndexes.put(key, newKeyList.size());
-            newKeyList.add(key);
-            newEntityRules.add(this.dictionary.getLiveRules(key));
+            int index = this.keys.size();
+            this.indexes.put(key, index);
+            this.keys.add(key);
+            this.entityRules.add(this.dictionary.getLiveRules(key));
+            if (EntityKeys.getKind(key) == EntityKeys.Kind.WIKI) {
+                this.wikiIndexes.put(key, index);
+            }
         }
-        Set<String> changedKeys = new HashSet<>(newKeys);
         for (Map.Entry<Integer, List<IndexedRule>> entry : changedEntities.entrySet()) {
-            newEntityRules.set(entry.getKey(), entry.getValue());
-            changedKeys.add(newKeyList.get(entry.getKey()));
+            this.entityRules.set(entry.getKey(), entry.getValue());
         }
+        mergeSortedKeys(firstNew);
+        this.entities = updateEntityObjects(firstNew, changedEntities.keySet(), renumbering);
 
-        this.entities = updateEntityObjects(newKeys, changedEntities, newKeyList, newIndexes, newEntityRules);
-        this.keys = newKeyList;
-        this.indexes = newIndexes;
-        this.entityRules = newEntityRules;
-        sortKeys();
-
-        // The verdicts depending on a new or changed entity are the ones of the entity and of the entities below it,
-        // which includes the entities whose parent is a new container.
-        EntityChanges changes = new EntityChanges(this.generation.getNumber() + 1,
-            this.renumbered ? null : changedKeys, this.generation.getChanges());
+        EntityChanges changes = renumbering ? new EntityChanges(this.generation.getNumber() + 1, null, Set.of(),
+            this.generation.getChanges()) : recordChanges(firstNew, changedEntities.keySet());
         changes.truncate(MAX_REMEMBERED_CHANGES);
-        this.generation =
-            new RightsGeneration(this.entities, this.indexes, this.sortedKeys, this.sortedIndexes, changes);
+        this.generation = new RightsGeneration(this.entities, Map.copyOf(this.wikiIndexes), changes);
         this.renumbered = false;
     }
 
     /**
-     * @return a copy of the entities, with the new and changed ones, and the new parents
+     * @return a copy of the entities with the new and changed ones, and the new parents of the existing entities below
+     *     the new wikis and spaces
      */
-    private List<RightsEntity> updateEntityObjects(Set<String> newKeys,
-        Map<Integer, List<IndexedRule>> changedEntities, List<String> newKeyList, Map<String, Integer> newIndexes,
-        List<List<IndexedRule>> newEntityRules)
+    private List<RightsEntity> updateEntityObjects(int firstNew, Set<Integer> changedEntities, boolean renumbering)
     {
-        // A new wiki or space can become the parent of existing entities, so compute all the parents again in that
-        // case. Otherwise, only the new and changed entities are created.
-        boolean newContainer = newKeys.stream().anyMatch(key -> EntityKeys.getKind(key) != EntityKeys.Kind.DOCUMENT);
-        List<RightsEntity> newEntities = new ArrayList<>(this.entities);
-        for (int index = 0; index < newKeyList.size(); index++) {
-            boolean isNew = index >= this.entities.size();
-            String key = newKeyList.get(index);
-            if (isNew || changedEntities.containsKey(index)) {
-                RightsEntity entity = createEntity(key, newEntityRules.get(index), newIndexes);
-                if (isNew) {
-                    newEntities.add(entity);
-                } else {
-                    newEntities.set(index, entity);
-                }
-            } else if (newContainer) {
-                RightsEntity entity = newEntities.get(index);
-                int parent = getParent(key, newIndexes);
-                if (parent != entity.getParent()) {
-                    newEntities.set(index, new RightsEntity(key, entity.getRules(), entity.isOpaque(), parent));
+        List<RightsEntity> newEntities = new ArrayList<>(this.keys.size());
+        newEntities.addAll(this.entities);
+        for (int index = firstNew; index < this.keys.size(); index++) {
+            newEntities.add(createEntity(index));
+        }
+        for (int index : changedEntities) {
+            newEntities.set(index, createEntity(index));
+        }
+        if (!renumbering) {
+            for (int index = firstNew; index < this.keys.size(); index++) {
+                if (EntityKeys.getKind(this.keys.get(index)) != EntityKeys.Kind.DOCUMENT) {
+                    updateParents(index, firstNew, newEntities);
                 }
             }
         }
         return newEntities;
     }
 
-    private static RightsEntity createEntity(String key, List<IndexedRule> rules, Map<String, Integer> indexes)
+    private void updateParents(int container, int firstNew, List<RightsEntity> newEntities)
     {
-        List<EntityRule> entityRules = new ArrayList<>(rules.size());
+        int position = getSortedPosition(container);
+        int end = getSubtreeEnd(position);
+        for (int i = position + 1; i < end; i++) {
+            int index = this.sortedIndexes[i];
+            // The new entities were created with their parent.
+            if (index < firstNew) {
+                RightsEntity entity = newEntities.get(index);
+                int parent = getParent(entity.getKey());
+                if (parent != entity.getParent()) {
+                    newEntities.set(index, new RightsEntity(entity.getKey(), entity.getRules(), entity.isOpaque(),
+                        parent));
+                }
+            }
+        }
+    }
+
+    /**
+     * Record the verdicts that depend on the new and changed entities: the verdicts of the changed entities and of the
+     * existing entities below the changed and new wikis and spaces, which include the entities whose parent is a new
+     * wiki or space. The new entities themselves have no verdicts yet.
+     */
+    private EntityChanges recordChanges(int firstNew, Set<Integer> changedEntities)
+    {
+        FixedBitSet cleared = new FixedBitSet(firstNew);
+        Set<String> changedWikis = new HashSet<>();
+        List<Integer> roots = new ArrayList<>(changedEntities);
+        for (int index = firstNew; index < this.keys.size(); index++) {
+            roots.add(index);
+        }
+        for (int index : roots) {
+            String key = this.keys.get(index);
+            EntityKeys.Kind kind = EntityKeys.getKind(key);
+            if (kind == EntityKeys.Kind.WIKI) {
+                changedWikis.add(key);
+            }
+            if (kind == EntityKeys.Kind.DOCUMENT) {
+                if (index < firstNew) {
+                    cleared.set(index);
+                }
+            } else {
+                int position = getSortedPosition(index);
+                int end = getSubtreeEnd(position);
+                for (int i = position; i < end; i++) {
+                    if (this.sortedIndexes[i] < firstNew) {
+                        cleared.set(this.sortedIndexes[i]);
+                    }
+                }
+            }
+        }
+
+        int[] clearedIndexes = new int[cleared.cardinality()];
+        int count = 0;
+        for (int index = 0; index < firstNew; index++) {
+            if (cleared.get(index)) {
+                clearedIndexes[count++] = index;
+            }
+        }
+        return new EntityChanges(this.generation.getNumber() + 1, clearedIndexes, changedWikis,
+            this.generation.getChanges());
+    }
+
+    private RightsEntity createEntity(int index)
+    {
+        String key = this.keys.get(index);
+        List<IndexedRule> rules = this.entityRules.get(index);
+        List<EntityRule> rulesOfEntity = new ArrayList<>(rules.size());
         boolean opaque = false;
         for (IndexedRule rule : rules) {
             if (rule.getRule() == null) {
                 opaque = true;
             } else {
-                entityRules.add(rule.getRule());
+                rulesOfEntity.add(rule.getRule());
             }
         }
 
-        return new RightsEntity(key, List.copyOf(entityRules), opaque, getParent(key, indexes));
+        return new RightsEntity(key, List.copyOf(rulesOfEntity), opaque, getParent(key));
     }
 
-    private static int getParent(String key, Map<String, Integer> indexes)
+    private int getParent(String key)
     {
         for (String ancestorKey : EntityKeys.getAncestorKeys(key)) {
-            Integer index = indexes.get(ancestorKey);
+            Integer index = this.indexes.get(ancestorKey);
             if (index != null) {
                 return index;
             }
@@ -437,24 +512,70 @@ public final class RightsViewBuilder
 
         return -1;
     }
-    private void sortKeys()
-    {
-        Integer[] order = new Integer[this.keys.size()];
-        BytesRef[] bytes = new BytesRef[order.length];
-        for (int i = 0; i < order.length; i++) {
-            order[i] = i;
-            bytes[i] = new BytesRef(this.keys.get(i));
-        }
-        Arrays.sort(order, (a, b) -> bytes[a].compareTo(bytes[b]));
 
-        this.sortedKeys = new BytesRef[order.length];
-        this.sortedIndexes = new int[order.length];
-        this.sortedContainers = new boolean[order.length];
-        for (int i = 0; i < order.length; i++) {
-            this.sortedKeys[i] = bytes[order[i]];
-            this.sortedIndexes[i] = order[i];
-            this.sortedContainers[i] = this.entities.get(order[i]).getKind() != EntityKeys.Kind.DOCUMENT;
+    /**
+     * @return the position of the key of an entity in the sorted keys
+     */
+    private int getSortedPosition(int index)
+    {
+        return Arrays.binarySearch(this.sortedKeys, new BytesRef(this.keys.get(index)));
+    }
+
+    /**
+     * @return the position after the last key starting with the key at the given position, which are the keys of the
+     *     entities below it for a wiki or a space, as the keys are escaped
+     */
+    private int getSubtreeEnd(int position)
+    {
+        BytesRef prefix = this.sortedKeys[position];
+        int end = position + 1;
+        while (end < this.sortedKeys.length && StringHelper.startsWith(this.sortedKeys[end], prefix)) {
+            end++;
         }
+        return end;
+    }
+
+    /**
+     * Merge the keys of the entities added from the given index into the sorted keys.
+     */
+    private void mergeSortedKeys(int firstNew)
+    {
+        int added = this.keys.size() - firstNew;
+        if (added == 0) {
+            return;
+        }
+        Integer[] newIndexes = new Integer[added];
+        BytesRef[] newKeys = new BytesRef[this.keys.size()];
+        for (int i = 0; i < added; i++) {
+            newIndexes[i] = firstNew + i;
+            newKeys[firstNew + i] = new BytesRef(this.keys.get(firstNew + i));
+        }
+        Arrays.sort(newIndexes, (a, b) -> newKeys[a].compareTo(newKeys[b]));
+
+        int length = this.sortedKeys.length + added;
+        BytesRef[] mergedKeys = new BytesRef[length];
+        int[] mergedIndexes = new int[length];
+        boolean[] mergedContainers = new boolean[length];
+        int existing = 0;
+        int next = 0;
+        for (int i = 0; i < length; i++) {
+            if (next < added && (existing == this.sortedKeys.length
+                || newKeys[newIndexes[next]].compareTo(this.sortedKeys[existing]) < 0))
+            {
+                int index = newIndexes[next++];
+                mergedKeys[i] = newKeys[index];
+                mergedIndexes[i] = index;
+                mergedContainers[i] = EntityKeys.getKind(this.keys.get(index)) != EntityKeys.Kind.DOCUMENT;
+            } else {
+                mergedKeys[i] = this.sortedKeys[existing];
+                mergedIndexes[i] = this.sortedIndexes[existing];
+                mergedContainers[i] = this.sortedContainers[existing];
+                existing++;
+            }
+        }
+        this.sortedKeys = mergedKeys;
+        this.sortedIndexes = mergedIndexes;
+        this.sortedContainers = mergedContainers;
     }
 
     /**

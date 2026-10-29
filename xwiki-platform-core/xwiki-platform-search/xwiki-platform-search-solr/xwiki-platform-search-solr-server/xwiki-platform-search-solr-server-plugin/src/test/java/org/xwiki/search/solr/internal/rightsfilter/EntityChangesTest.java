@@ -23,7 +23,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -33,39 +33,44 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class EntityChangesTest
 {
-    private static final String A = "xwiki:A.";
+    private static final String MAIN_WIKI = "xwiki:";
 
-    private static final String B = "xwiki:B.Page";
+    private static final byte A = RightsView.ALLOW;
 
-    private static final String C = "xwiki:C.";
+    private static final byte D = RightsView.DENY;
+
+    private static final byte U = RightsView.UNKNOWN;
 
     @Test
-    void getKeysSince()
+    void update()
     {
-        EntityChanges first = new EntityChanges(1, null, null);
-        EntityChanges second = new EntityChanges(2, Set.of(A), first);
-        EntityChanges third = new EntityChanges(3, Set.of(B, C), second);
+        EntityChanges first = new EntityChanges(1, null, Set.of(MAIN_WIKI), null);
+        EntityChanges second = new EntityChanges(2, new int[] { 1 }, Set.of(), first);
+        EntityChanges third = new EntityChanges(3, new int[] { 0, 2 }, Set.of("sub:"), second);
+        byte[] verdicts = { A, D, A, D };
 
-        assertEquals(Set.of(), third.getKeysSince(3));
-        assertEquals(Set.of(B, C), third.getKeysSince(2));
-        assertEquals(Set.of(A, B, C), third.getKeysSince(1));
+        assertArrayEquals(new byte[] { A, D, A, D, U }, third.update(verdicts, 3, 5, MAIN_WIKI));
+        assertArrayEquals(new byte[] { U, D, U, D, U }, third.update(verdicts, 2, 5, MAIN_WIKI));
+        assertArrayEquals(new byte[] { U, U, U, D }, third.update(verdicts, 1, 4, MAIN_WIKI));
         // The entities were numbered again in the first generation.
-        assertNull(third.getKeysSince(0));
+        assertNull(third.update(verdicts, 0, 4, MAIN_WIKI));
+        // The rules of the main wiki of the requester changed.
+        assertNull(third.update(verdicts, 2, 4, "sub:"));
         // A newer generation.
-        assertNull(second.getKeysSince(3));
+        assertNull(second.update(verdicts, 3, 4, MAIN_WIKI));
     }
 
     @Test
     void truncate()
     {
-        EntityChanges first = new EntityChanges(1, Set.of(A), null);
-        EntityChanges second = new EntityChanges(2, Set.of(B), first);
-        EntityChanges third = new EntityChanges(3, Set.of(C), second);
+        EntityChanges first = new EntityChanges(1, new int[] { 0 }, Set.of(), null);
+        EntityChanges second = new EntityChanges(2, new int[] { 1, 2 }, Set.of(), first);
+        EntityChanges third = new EntityChanges(3, new int[] { 3 }, Set.of(), second);
 
-        third.truncate(2);
+        third.truncate(3);
 
-        assertEquals(Set.of(C), third.getKeysSince(2));
+        assertArrayEquals(new byte[] { A, A, A, U }, third.update(new byte[] { A, A, A, A }, 2, 4, MAIN_WIKI));
         // The changes of the second generation are kept, but not the generation before them.
-        assertNull(third.getKeysSince(1));
+        assertNull(third.update(new byte[4], 1, 4, MAIN_WIKI));
     }
 }
