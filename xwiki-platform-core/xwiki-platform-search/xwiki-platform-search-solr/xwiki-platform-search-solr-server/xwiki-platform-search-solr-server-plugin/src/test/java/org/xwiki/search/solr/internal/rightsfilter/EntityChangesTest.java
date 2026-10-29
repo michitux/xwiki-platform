@@ -41,17 +41,31 @@ class EntityChangesTest
 
     private static final byte U = RightsView.UNKNOWN;
 
+    /**
+     * @return verdicts of the given values
+     */
+    private static int[] verdicts(byte... values)
+    {
+        int[] verdicts = VerdictArrays.create(values.length);
+        for (int entity = 0; entity < values.length; entity++) {
+            if (values[entity] != U) {
+                VerdictArrays.set(verdicts, entity, values[entity]);
+            }
+        }
+        return verdicts;
+    }
+
     @Test
     void update()
     {
         EntityChanges first = new EntityChanges(1, null, Set.of(MAIN_WIKI), null);
         EntityChanges second = new EntityChanges(2, new int[] { 1 }, Set.of(), first);
         EntityChanges third = new EntityChanges(3, new int[] { 0, 2 }, Set.of("sub:"), second);
-        byte[] verdicts = { A, D, A, D };
+        int[] verdicts = verdicts(A, D, A, D);
 
-        assertArrayEquals(new byte[] { A, D, A, D, U }, third.update(verdicts, 3, 5, MAIN_WIKI));
-        assertArrayEquals(new byte[] { U, D, U, D, U }, third.update(verdicts, 2, 5, MAIN_WIKI));
-        assertArrayEquals(new byte[] { U, U, U, D }, third.update(verdicts, 1, 4, MAIN_WIKI));
+        assertArrayEquals(verdicts(A, D, A, D, U), third.update(verdicts, 3, 5, MAIN_WIKI));
+        assertArrayEquals(verdicts(U, D, U, D, U), third.update(verdicts, 2, 5, MAIN_WIKI));
+        assertArrayEquals(verdicts(U, U, U, D), third.update(verdicts, 1, 4, MAIN_WIKI));
         // The entities were numbered again in the first generation.
         assertNull(third.update(verdicts, 0, 4, MAIN_WIKI));
         // The rules of the main wiki of the requester changed.
@@ -69,8 +83,8 @@ class EntityChangesTest
 
         third.truncate(3);
 
-        assertArrayEquals(new byte[] { A, A, A, U }, third.update(new byte[] { A, A, A, A }, 2, 4, MAIN_WIKI));
+        assertArrayEquals(verdicts(A, A, A, U), third.update(verdicts(A, A, A, A), 2, 4, MAIN_WIKI));
         // The changes of the second generation are kept, but not the generation before them.
-        assertNull(third.update(new byte[4], 1, 4, MAIN_WIKI));
+        assertNull(third.update(verdicts(U, U, U, U), 1, 4, MAIN_WIKI));
     }
 }

@@ -91,10 +91,10 @@ public final class RightsView
 
     /**
      * @param requester the user for whom a query is filtered
-     * @return the verdicts of the requester, indexed by entity, filled lazily by {@link #settle(RightsRequester, byte[],
-     *     int)}
+     * @return the verdicts of the requester (see {@link VerdictArrays}), filled lazily by
+     *     {@link #settle(RightsRequester, int[], int)}
      */
-    public byte[] getVerdicts(RightsRequester requester)
+    public int[] getVerdicts(RightsRequester requester)
     {
         return this.verdicts.get(requester, this.generation);
     }
@@ -108,10 +108,10 @@ public final class RightsView
      * @param entity the index of the entity
      * @return the verdict, {@link #ALLOW} or {@link #DENY}
      */
-    public byte settle(RightsRequester requester, byte[] verdicts, int entity)
+    public byte settle(RightsRequester requester, int[] verdicts, int entity)
     {
         byte verdict = this.generation.isViewAllowed(requester, entity) ? ALLOW : DENY;
-        verdicts[entity] = verdict;
+        VerdictArrays.set(verdicts, entity, verdict);
         return verdict;
     }
 }

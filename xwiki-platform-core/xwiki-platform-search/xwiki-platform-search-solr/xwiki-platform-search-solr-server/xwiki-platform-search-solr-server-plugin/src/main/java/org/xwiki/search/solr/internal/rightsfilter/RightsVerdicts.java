@@ -50,13 +50,13 @@ public final class RightsVerdicts
     {
         private final long generation;
 
-        private final byte[] verdicts;
+        private final int[] verdicts;
 
         private final long previousGeneration;
 
-        private final byte[] previousVerdicts;
+        private final int[] previousVerdicts;
 
-        Entry(long generation, byte[] verdicts, Entry previous)
+        Entry(long generation, int[] verdicts, Entry previous)
         {
             this.generation = generation;
             this.verdicts = verdicts;
@@ -64,7 +64,7 @@ public final class RightsVerdicts
             this.previousVerdicts = previous != null ? previous.verdicts : null;
         }
 
-        byte[] get(long wantedGeneration)
+        int[] get(long wantedGeneration)
         {
             if (wantedGeneration == this.generation) {
                 return this.verdicts;
@@ -74,8 +74,8 @@ public final class RightsVerdicts
 
         int getWeight()
         {
-            return ENTRY_OVERHEAD + this.verdicts.length
-                + (this.previousVerdicts != null ? this.previousVerdicts.length : 0);
+            return ENTRY_OVERHEAD + VerdictArrays.getSize(this.verdicts)
+                + (this.previousVerdicts != null ? VerdictArrays.getSize(this.previousVerdicts) : 0);
         }
     }
 
@@ -99,20 +99,20 @@ public final class RightsVerdicts
     /**
      * @param requester the user for whom a query is filtered
      * @param generation the generation of the searcher of the query
-     * @return the verdicts of the requester for the generation, indexed by entity, initially
+     * @return the verdicts of the requester for the generation (see {@link VerdictArrays}), initially
      *     {@link RightsView#UNKNOWN} where they aren't known yet
      */
-    public byte[] get(RightsRequester requester, RightsGeneration generation)
+    public int[] get(RightsRequester requester, RightsGeneration generation)
     {
         Entry entry = this.cache.getIfPresent(requester.getCacheKey());
-        byte[] verdicts = entry != null ? entry.get(generation.getNumber()) : null;
+        int[] verdicts = entry != null ? entry.get(generation.getNumber()) : null;
         if (verdicts == null) {
             entry = this.cache.asMap().compute(requester.getCacheKey(),
                 (key, current) -> update(current, requester, generation));
             verdicts = entry.get(generation.getNumber());
             if (verdicts == null) {
                 // A query of a searcher older than the two kept generations, which can only be computed again.
-                verdicts = new byte[generation.getEntities().size()];
+                verdicts = VerdictArrays.create(generation.getEntities().size());
             }
         }
         return verdicts;
@@ -122,22 +122,28 @@ public final class RightsVerdicts
     {
         long number = generation.getNumber();
         if (current == null) {
-            return new Entry(number, new byte[generation.getEntities().size()], null);
+            return new Entry(number, VerdictArrays.create(generation.getEntities().size()), null);
         } else if (current.get(number) != null) {
             // Added concurrently.
             return current;
         } else if (number > current.generation) {
-            byte[] updated = generation.update(requester, current.verdicts, current.generation);
-            return new Entry(number,
-                updated != null ? updated : new byte[generation.getEntities().size()], current);
+            return new Entry(number, update(requester, current.verdicts, current.generation, generation), current);
         } else if (number > current.previousGeneration) {
             // A query of a searcher that was still open when the rules changed twice.
-            byte[] updated = current.previousVerdicts != null
-                ? generation.update(requester, current.previousVerdicts, current.previousGeneration) : null;
-            return new Entry(current.generation, current.verdicts,
-                new Entry(number, updated != null ? updated : new byte[generation.getEntities().size()], null));
+            return new Entry(current.generation, current.verdicts, new Entry(number,
+                update(requester, current.previousVerdicts, current.previousGeneration, generation), null));
         }
 
         return current;
+    }
+
+    /**
+     * @return the verdicts updated to the given generation, or new verdicts if they can't be updated
+     */
+    private static int[] update(RightsRequester requester, int[] verdicts, long verdictsGeneration,
+        RightsGeneration generation)
+    {
+        int[] updated = verdicts != null ? generation.update(requester, verdicts, verdictsGeneration) : null;
+        return updated != null ? updated : VerdictArrays.create(generation.getEntities().size());
     }
 }

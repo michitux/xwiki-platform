@@ -268,7 +268,7 @@ public final class RightsFilterBenchmark
         print("first build of the core", times);
         OUT.printf("  %d entities, retained heap of the builder and the view ~%.1f MB, verdicts %d bytes per "
             + "requester%n", this.view.getEntities().size(), (after - before) / NANOS_PER_MILLI,
-            this.view.getEntities().size());
+            VerdictArrays.getSize(VerdictArrays.create(this.view.getEntities().size())));
         print("next build, nothing changed", time(() -> sink += this.builder.build(reader).getEntities().size()));
 
         // The elementary scans of a first build, to see where its time goes.
@@ -382,9 +382,9 @@ public final class RightsFilterBenchmark
                 kept++;
             }
             start = System.nanoTime();
-            byte[] verdicts = newView.getVerdicts(requester);
+            int[] verdicts = newView.getVerdicts(requester);
             updates[i] = System.nanoTime() - start;
-            keptVerdicts += countSettled(verdicts) / (double) verdicts.length;
+            keptVerdicts += countSettled(verdicts, newView) / (double) newView.getEntities().size();
             this.commitView = newView;
         }
         Arrays.sort(times);
@@ -401,9 +401,9 @@ public final class RightsFilterBenchmark
 
     private static void settleAll(RightsView view, RightsRequester requester)
     {
-        byte[] verdicts = view.getVerdicts(requester);
-        for (int entity = 0; entity < verdicts.length; entity++) {
-            if (verdicts[entity] == RightsView.UNKNOWN) {
+        int[] verdicts = view.getVerdicts(requester);
+        for (int entity = 0; entity < view.getEntities().size(); entity++) {
+            if (VerdictArrays.get(verdicts, entity) == RightsView.UNKNOWN) {
                 view.settle(requester, verdicts, entity);
             }
         }
@@ -504,7 +504,7 @@ public final class RightsFilterBenchmark
             long[] cold = time(() -> {
                 RightsRequester coldRequester = requester.create("xwiki:XWiki.Cold" + this.coldRequesters++);
                 search(query, filter(coldRequester, new CountCollector()));
-                settled[0] = countSettled(this.view.getVerdicts(coldRequester));
+                settled[0] = countSettled(this.view.getVerdicts(coldRequester), this.view);
             });
             OUT.printf(ROW_FORMAT, requester.name + " (cold)", "", ms(cold), "",
                 String.format("%.1f", (median(cold) - median(count)) / (double) candidates));
@@ -530,11 +530,11 @@ public final class RightsFilterBenchmark
         return count;
     }
 
-    private static int countSettled(byte[] verdicts)
+    private static int countSettled(int[] verdicts, RightsView view)
     {
         int count = 0;
-        for (byte verdict : verdicts) {
-            if (verdict != RightsView.UNKNOWN) {
+        for (int entity = 0; entity < view.getEntities().size(); entity++) {
+            if (VerdictArrays.get(verdicts, entity) != RightsView.UNKNOWN) {
                 count++;
             }
         }
