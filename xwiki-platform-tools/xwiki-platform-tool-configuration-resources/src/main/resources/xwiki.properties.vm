@@ -879,6 +879,15 @@ distribution.automaticStartOnWiki=$xwikiPropertiesAutomaticStartOnWiki
 #-# The default is:
 # solr.rightsFilter=true
 
+#-# [Since 18.10.0RC1]
+#-# The maximum size in MB of the results of the rights checks that the embedded Solr server keeps in memory for
+#-# the users who search, to filter their next queries faster. Each user needs 2 bits per page or space with
+#-# specific rights. When the limit is reached, the users who searched least recently are forgotten.
+#-# For a remote Solr server, set the Java system property "xwiki.rightsFilter.verdictCacheMaxRamMB" of the Solr
+#-# server instead (e.g., in SOLR_OPTS), or the same property in the core.properties file of the search core.
+#-# The default is a tenth of the maximum heap size (of XWiki for the embedded Solr server, of the Solr server otherwise).
+# solr.embedded.rightsFilter.verdictCacheMaxRamMB=100
+
 #-------------------------------------------------------------------------------------
 # Security
 #-------------------------------------------------------------------------------------

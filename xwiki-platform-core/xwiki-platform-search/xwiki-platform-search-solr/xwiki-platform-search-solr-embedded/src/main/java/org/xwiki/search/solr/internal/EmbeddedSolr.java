@@ -94,6 +94,14 @@ public class EmbeddedSolr extends AbstractSolr implements Disposable, Initializa
 
     private static final String CORE_PROPERTIES_FILENAME = "core.properties";
 
+    /**
+     * The configuration (in xwiki.properties, below "solr.embedded.") and the core property of the maximum size in MB of
+     * the verdicts cached by the rights filter of the search core.
+     */
+    private static final String VERDICT_CACHE_SIZE_PROPERTY = "rightsFilter.verdictCacheMaxRamMB";
+
+    private static final String VERDICT_CACHE_SIZE_CORE_PROPERTY = "xwiki." + VERDICT_CACHE_SIZE_PROPERTY;
+
     private static final String DATA_DIR_PROPERTY = "dataDir";
 
     /**
@@ -155,6 +163,8 @@ public class EmbeddedSolr extends AbstractSolr implements Disposable, Initializa
                 // Create the new search core
                 createSearchCore();
             }
+
+            updateSearchCoreProperties();
 
             // Start embedded Solr server.
             this.logger.info("Starting embedded Solr server...");
@@ -524,6 +534,32 @@ public class EmbeddedSolr extends AbstractSolr implements Disposable, Initializa
 
         // Indicate the path of the data
         createCacheCore(this.solrSearchCorePath, toSolrCoreName(SolrClientInstance.CORE_NAME));
+    }
+
+    /**
+     * Copy the configuration of the search core from xwiki.properties to its core properties, which its
+     * {@code solrconfig.xml} reads.
+     */
+    private void updateSearchCoreProperties() throws IOException
+    {
+        File corePropertiesFile = getCacheCorePropertiesFile(this.solrSearchCorePath);
+        Properties coreProperties = new Properties();
+        if (corePropertiesFile.exists()) {
+            try (FileInputStream in = new FileInputStream(corePropertiesFile)) {
+                coreProperties.load(in);
+            }
+        }
+
+        String verdictCacheSize =
+            this.solrConfiguration.getInstanceConfiguration(TYPE, VERDICT_CACHE_SIZE_PROPERTY, (String) null);
+        boolean changed = verdictCacheSize != null
+            ? !verdictCacheSize.equals(coreProperties.setProperty(VERDICT_CACHE_SIZE_CORE_PROPERTY, verdictCacheSize))
+            : coreProperties.remove(VERDICT_CACHE_SIZE_CORE_PROPERTY) != null;
+        if (changed) {
+            try (FileOutputStream out = new FileOutputStream(corePropertiesFile, false)) {
+                coreProperties.store(out, "");
+            }
+        }
     }
 
     private File getCacheCorePropertiesFile(Path corePath)
