@@ -25,6 +25,7 @@ import java.util.List;
 import javax.inject.Inject;
 
 import org.apache.solr.client.solrj.SolrClient;
+import org.apache.solr.client.solrj.SolrRequest;
 import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.solr.client.solrj.StreamingResponseCallback;
 import org.apache.solr.client.solrj.response.QueryResponse;
@@ -128,7 +129,9 @@ public abstract class AbstractSolrInstance implements SolrInstance
     {
         this.logger.debug("Execute Solr query [{}]", solrParams);
 
-        return this.server.getClient().query(solrParams);
+        // POST, as the parameters can exceed the maximum length of a URL of a remote Solr server: the filter of the
+        // view right holds all the groups of the user, for instance.
+        return this.server.getClient().query(solrParams, SolrRequest.METHOD.POST);
     }
 
     @Override
