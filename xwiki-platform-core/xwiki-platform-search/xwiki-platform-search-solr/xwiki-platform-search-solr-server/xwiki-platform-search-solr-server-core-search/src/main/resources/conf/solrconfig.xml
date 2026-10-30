@@ -492,9 +492,16 @@
           -->
       </arr>
     </listener>
-    <!-- XWIKI: prepare the data of the xwikirights filter for each searcher, before it serves queries -->
-    <listener event="newSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener"/>
-    <listener event="firstSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener"/>
+    <!-- XWIKI: prepare the data of the xwikirights filter for each searcher, before it serves queries. The maximum size
+         of the verdicts cached for the users, in MB, defaults to a tenth of the maximum heap size: it can be set with
+         the property xwiki.rightsFilter.verdictCacheMaxRamMB (a system property of Solr, or a property of the core).
+         Both listeners must have the same arguments. -->
+    <listener event="newSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener">
+      <str name="verdictCacheMaxRamMB">${xwiki.rightsFilter.verdictCacheMaxRamMB:}</str>
+    </listener>
+    <listener event="firstSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener">
+      <str name="verdictCacheMaxRamMB">${xwiki.rightsFilter.verdictCacheMaxRamMB:}</str>
+    </listener>
     <listener event="firstSearcher" class="solr.QuerySenderListener">
       <arr name="queries">
         <!--
