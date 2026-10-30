@@ -194,7 +194,30 @@ final class BenchmarkIndex
         return spaceKey(space) + "Page" + document;
     }
 
-    private void generate() throws IOException
+    /**
+     * Receives the documents of the synthetic farm.
+     */
+    @FunctionalInterface
+    interface DocumentSink
+    {
+        /**
+         * @param key the key of the document
+         * @param rules the encoded rules declared by the document
+         * @param rowCount the number of rows of the document
+         * @throws IOException if the document can't be written
+         */
+        void add(String key, List<String> rules, int rowCount) throws IOException;
+    }
+
+    /**
+     * Generate the documents of the farm, as indexed initially: the pages and user profiles, then the preferences of
+     * the wikis and of the restricted spaces.
+     *
+     * @param sink receives the documents
+     * @return the indexes of the restricted documents, to re-index them with their rules
+     * @throws IOException if a document can't be written
+     */
+    Set<Integer> generateDocuments(DocumentSink sink) throws IOException
     {
         // Choose the restricted documents and spaces first, so that the documents carry their rules when written.
         Set<Integer> restrictedDocuments = new HashSet<>();
@@ -216,35 +239,52 @@ final class BenchmarkIndex
             }
         }
 
+        for (int document = 0; document < this.parameters.documents; document++) {
+            String key = documentKey(document);
+            List<String> rules = List.of();
+            if (document < this.parameters.users) {
+                rules = profileRules(key);
+            } else if (restrictedDocuments.contains(document)) {
+                rules = documentRules(key);
+            }
+            sink.add(key, rules, rowCount());
+        }
+        for (Map.Entry<String, List<String>> entry : preferences.entrySet()) {
+            sink.add(entry.getKey(), entry.getValue(), 1);
+        }
+
+        return restrictedDocuments;
+    }
+
+    /**
+     * @param restrictedDocuments the restricted documents
+     * @return a random page (not a user profile), with its rules
+     */
+    Map.Entry<String, List<String>> randomUpdate(Set<Integer> restrictedDocuments)
+    {
+        int document = this.parameters.users + this.random.nextInt(this.parameters.documents - this.parameters.users);
+        String key = documentKey(document);
+        return Map.entry(key, restrictedDocuments.contains(document) ? documentRules(key) : List.of());
+    }
+
+    private void generate() throws IOException
+    {
         IndexWriterConfig config = new IndexWriterConfig();
         config.setOpenMode(IndexWriterConfig.OpenMode.CREATE);
         config.setRAMBufferSizeMB(this.parameters.ramBufferMB);
         try (Directory directory = FSDirectory.open(this.parameters.directory);
             IndexWriter writer = new IndexWriter(directory, config))
         {
-            for (int document = 0; document < this.parameters.documents; document++) {
-                String key = documentKey(document);
-                List<String> rules = List.of();
-                if (document < this.parameters.users) {
-                    rules = profileRules(key);
-                } else if (restrictedDocuments.contains(document)) {
-                    rules = documentRules(key);
-                }
-                writer.addDocuments(rows(key, rules, rowCount()));
-            }
-            for (Map.Entry<String, List<String>> entry : preferences.entrySet()) {
-                writer.addDocuments(rows(entry.getKey(), entry.getValue(), 1));
-            }
+            Set<Integer> restrictedDocuments =
+                generateDocuments((key, rules, rowCount) -> writer.addDocuments(rows(key, rules, rowCount)));
             writer.commit();
 
             // Re-index some documents, as edits do, so that their rows move to new segments and leave deleted rows
             // behind.
             for (int i = 0; i < this.parameters.updates; i++) {
-                int document = this.parameters.users
-                    + this.random.nextInt(this.parameters.documents - this.parameters.users);
-                String key = documentKey(document);
-                List<String> rules = restrictedDocuments.contains(document) ? documentRules(key) : List.of();
-                writer.updateDocuments(new Term(DOC_FIELD, key), rows(key, rules, rowCount()));
+                Map.Entry<String, List<String>> update = randomUpdate(restrictedDocuments);
+                writer.updateDocuments(new Term(DOC_FIELD, update.getKey()),
+                    rows(update.getKey(), update.getValue(), rowCount()));
                 // Commit regularly as Solr does, which creates the small segments of a live index.
                 if (i % this.parameters.commitEvery == 0) {
                     writer.commit();
