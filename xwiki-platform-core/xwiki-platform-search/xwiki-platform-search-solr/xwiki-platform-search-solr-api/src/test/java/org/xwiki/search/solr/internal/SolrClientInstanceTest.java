@@ -22,6 +22,8 @@ package org.xwiki.search.solr.internal;
 import java.util.List;
 
 import org.apache.solr.client.solrj.SolrClient;
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrRequest;
 import org.apache.solr.common.SolrInputDocument;
 import org.junit.jupiter.api.Test;
 import org.xwiki.search.solr.Solr;
@@ -77,5 +79,16 @@ class SolrClientInstanceTest
         this.instance.add(documents);
 
         verify(this.client).add(documents);
+    }
+
+    @Test
+    void queryWithPost() throws Exception
+    {
+        SolrQuery query = new SolrQuery("*:*");
+
+        this.instance.query(query);
+
+        // The parameters of a query can be too long for a URL.
+        verify(this.client).query(query, SolrRequest.METHOD.POST);
     }
 }
