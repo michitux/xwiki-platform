@@ -83,6 +83,12 @@ public class EntityReference implements Serializable, Cloneable, Comparable<Enti
 
     private transient Integer size;
 
+    /**
+     * The hash code, computed on first use: references are immutable once constructed, and they're often used as keys
+     * of hash-based collections, where computing it each time walks the whole parent chain. 0 when not computed yet.
+     */
+    private transient int hashCode;
+
     private transient List<EntityReference> referenceList;
 
     /**
@@ -220,6 +226,7 @@ public class EntityReference implements Serializable, Cloneable, Comparable<Enti
             throw new IllegalArgumentException("An Entity Reference name cannot be null or empty");
         }
         this.name = name;
+        this.hashCode = 0;
     }
 
     /**
@@ -241,6 +248,7 @@ public class EntityReference implements Serializable, Cloneable, Comparable<Enti
     protected void setParent(EntityReference parent)
     {
         this.parent = parent;
+        this.hashCode = 0;
     }
 
     /**
@@ -263,6 +271,7 @@ public class EntityReference implements Serializable, Cloneable, Comparable<Enti
             throw new IllegalArgumentException("An Entity Reference type cannot be null");
         }
         this.type = type;
+        this.hashCode = 0;
     }
 
     /**
@@ -300,6 +309,7 @@ public class EntityReference implements Serializable, Cloneable, Comparable<Enti
      */
     protected void setParameter(String name, Serializable value)
     {
+        this.hashCode = 0;
         if (value != null) {
             if (this.parameters == null) {
                 this.parameters = new TreeMap<>();
@@ -731,8 +741,13 @@ public class EntityReference implements Serializable, Cloneable, Comparable<Enti
     @Override
     public int hashCode()
     {
-        return new HashCodeBuilder(3, 17).append(getName()).append(getType()).append(getParent())
-            .append(this.parameters).toHashCode();
+        int result = this.hashCode;
+        if (result == 0) {
+            result = new HashCodeBuilder(3, 17).append(getName()).append(getType()).append(getParent())
+                .append(this.parameters).toHashCode();
+            this.hashCode = result;
+        }
+        return result;
     }
 
     @Override
