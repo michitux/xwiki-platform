@@ -50,7 +50,7 @@
     </dependency>
     <dependency>
       <groupId>org.xwiki.platform</groupId>
-      <artifactId>xwiki-platform-model-api</artifactId>
+      <artifactId>xwiki-platform-model-reference</artifactId>
       <version>${project.version}</version>
       <type>test-jar</type>
       <scope>test</scope>

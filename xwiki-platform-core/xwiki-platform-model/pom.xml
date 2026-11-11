@@ -32,6 +32,7 @@
   <modules>
     <!-- Sorted Alphabetically -->
     <module>xwiki-platform-model-api</module>
+    <module>xwiki-platform-model-reference</module>
     <module>xwiki-platform-model-validation</module>
   </modules>
 </project>
