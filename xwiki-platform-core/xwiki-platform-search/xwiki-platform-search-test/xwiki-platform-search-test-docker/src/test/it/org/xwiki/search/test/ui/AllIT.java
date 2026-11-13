@@ -44,4 +44,9 @@ class AllIT
     class NestedSolrIndexerIT extends SolrIndexerIT
     {
     }
+
+    @Nested
+    class NestedSolrRightsIT extends SolrRightsIT
+    {
+    }
 }
