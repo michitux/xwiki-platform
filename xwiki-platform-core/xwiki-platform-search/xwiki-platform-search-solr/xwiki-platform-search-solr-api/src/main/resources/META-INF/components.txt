@@ -40,6 +40,7 @@ org.xwiki.search.solr.internal.reference.SpaceSolrReferenceResolver
 org.xwiki.search.solr.internal.reference.WikiSolrReferenceResolver
 org.xwiki.search.solr.internal.rights.SolrRightsFilter
 org.xwiki.search.solr.internal.rights.SolrRightsMetadataExtractor
+org.xwiki.search.solr.internal.rights.WikiOwnerRightsListener
 org.xwiki.search.solr.internal.search.SearchCoreInitializer
 org.xwiki.search.solr.internal.search.SearchCoreMigrationManager
 org.xwiki.search.solr.internal.search.V170700000SearchCoreMigration

@@ -60,8 +60,8 @@ import org.xwiki.security.settlement.internal.RightTable;
  * The rules are indexed on the row of the default locale of the document that declares them, with the key of the
  * entity they belong to: a document declares its own rules, a {@code WebPreferences} document also declares the rules
  * of its space and {@code XWiki.XWikiPreferences} also the rules of its wiki. Keys share one serialization, the one of
- * {@link FieldUtils#DOC_REF}: {@code wiki:} for a wiki, {@code wiki:A.B.} for a space and {@code wiki:A.B.Page} for a
- * document, so that a key is a prefix of the keys of the entities it contains.
+ * {@link FieldUtils#DOC_REF}, see {@link EntityKeys}: {@code wiki/} for a wiki, {@code wiki/A/B/} for a space and
+ * {@code wiki/A/B/Page} for a document, so that a key is a prefix of the keys of the entities it contains.
  *
  * @version $Id$
  * @since 18.10.0RC1
