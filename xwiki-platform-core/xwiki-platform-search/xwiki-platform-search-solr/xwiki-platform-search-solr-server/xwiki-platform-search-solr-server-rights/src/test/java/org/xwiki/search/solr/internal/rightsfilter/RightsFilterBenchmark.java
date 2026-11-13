@@ -48,6 +48,10 @@ import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.BytesRef;
+import org.apache.solr.common.params.ModifiableSolrParams;
+import org.apache.solr.common.params.SolrParams;
+import org.apache.solr.search.QueryParsing;
+import org.apache.solr.search.SyntaxError;
 import org.xwiki.search.solr.internal.rightsfilter.contract.EntityKeys;
 import org.xwiki.search.solr.internal.rightsfilter.contract.RightsClause;
 import org.xwiki.search.solr.internal.rightsfilter.contract.RightsFilterContract;
@@ -126,11 +130,28 @@ public final class RightsFilterBenchmark
 
         RightsRequester create(String... extraGroups)
         {
+            return new RightsRequester(newClause(extraGroups), EntityKeys::getDocumentReference);
+        }
+
+        /**
+         * @return the local parameters of the filter clause of the requester, as Solr parses them from the query
+         */
+        SolrParams clause(String... extraGroups)
+        {
+            try {
+                return QueryParsing.getLocalParams(newClause(extraGroups).encode(), new ModifiableSolrParams());
+            } catch (SyntaxError e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        private RightsClause newClause(String... extraGroups)
+        {
             List<String> allGroups = new ArrayList<>(this.groups);
             allGroups.addAll(Arrays.asList(extraGroups));
-            return new RightsRequester(new RightsClause(TestKeys.key(this.user),
-                allGroups.stream().map(TestKeys::key).toList(), RIGHTS, RightsFilterContract.SETTLEMENT_DEFAULT),
-                EntityKeys::getDocumentReference);
+            String userKey = this.user != null ? TestKeys.key(this.user) : null;
+            return new RightsClause(userKey, allGroups.stream().map(TestKeys::key).toList(), RIGHTS,
+                RightsFilterContract.SETTLEMENT_DEFAULT);
         }
     }
 
@@ -454,6 +475,8 @@ public final class RightsFilterBenchmark
             OUT.printf("  %-28s %8.1f µs%n", requester.name, median(times) / 1000.0 / 1000);
         }
 
+        benchmarkRequesterCache();
+
         OUT.printf("%nSettlement of all the entities for a new requester, without query%n");
         for (Requester requester : getRequesters()) {
             long[] times = time(() -> {
@@ -462,6 +485,43 @@ public final class RightsFilterBenchmark
             });
             OUT.printf("  %-28s %8.1f ms %8.2f µs per entity%n", requester.name, median(times) / NANOS_PER_MILLI,
                 median(times) / 1000.0 / this.view.getEntities().size());
+        }
+    }
+
+    /**
+     * Measures the parsing of a filter clause by the filter, which decodes the requester of a clause only when it's not
+     * in its cache yet: a miss is the first query of a user (or of a new set of groups), a hit any later query.
+     */
+    private void benchmarkRequesterCache()
+    {
+        OUT.printf("%nParsing of the filter clause with the requester cache (µs per query)%n");
+        OUT.printf("  %-28s %10s %10s%n", "", "miss", "hit");
+        DefaultRightsFilter filter = new DefaultRightsFilter(-1);
+        for (Requester requester : getRequesters()) {
+            long[] misses = time(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    sink += parse(filter, requester.clause("xwiki:XWiki.Cold" + this.coldRequesters++)).hashCode();
+                }
+            });
+            SolrParams clause = requester.clause();
+            parse(filter, clause);
+            long[] hits = time(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    sink += parse(filter, clause).hashCode();
+                }
+            });
+            OUT.printf("  %-28s %10.1f %10.2f%n", requester.name, median(misses) / 1000.0 / 1000,
+                median(hits) / 1000.0 / 1000);
+        }
+        filter.close();
+    }
+
+    private static Query parse(DefaultRightsFilter filter, SolrParams clause)
+    {
+        try {
+            return filter.parse(clause);
+        } catch (SyntaxError e) {
+            throw new IllegalStateException(e);
         }
     }
 
