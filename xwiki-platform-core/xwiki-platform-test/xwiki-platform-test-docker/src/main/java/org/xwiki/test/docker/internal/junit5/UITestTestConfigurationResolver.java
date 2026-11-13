@@ -77,6 +77,8 @@ public class UITestTestConfigurationResolver
 
     private static final String SOLRMODE_PROPERTY = "xwiki.test.ui.remoteSolr";
 
+    private static final String REMOTESOLRJAVAVERSION_PROPERTY = "xwiki.test.ui.remoteSolrJavaVersion";
+
     private static final String REMOTESOLRTAG_PROPERTY = "xwiki.test.ui.remoteSolrTag";
 
     private static final String VNC_PROPERTY = "xwiki.test.ui.vnc";
@@ -151,6 +153,8 @@ public class UITestTestConfigurationResolver
         configuration.setBlobStore(resolveBlobStore(uiTestAnnotation.blobStore()));
         configuration.setBlobStoreTag(resolveBlobStoreTag(uiTestAnnotation.blobStoreTag()));
         configuration.setSolrMode(resolveSolrMode(uiTestAnnotation.solrMode()));
+        configuration.setRemoteSolrJavaVersion(
+            resolve(uiTestAnnotation.remoteSolrJavaVersion(), REMOTESOLRJAVAVERSION_PROPERTY));
         configuration.setRemoteSolrTag(resolveRemoteSolrTag(uiTestAnnotation.remoteSolrTag()));
         configuration.setXWikiInstances(uiTestAnnotation.xwikiInstances());
         configuration.setWikiDescriptorTarget(resolveWikiDescriptorTarget(uiTestAnnotation.wikiDescriptorTarget()));

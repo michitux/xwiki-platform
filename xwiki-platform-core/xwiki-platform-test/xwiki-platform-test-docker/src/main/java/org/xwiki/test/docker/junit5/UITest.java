@@ -318,6 +318,14 @@ public @interface UITest
     SolrMode solrMode() default SolrMode.DEFAULT;
 
     /**
+     * @return the Java version to run the remote Solr on, e.g., {@code 21}, if it's not the one of the official Solr
+     *     image: the official image is then rebuilt with the Eclipse Temurin JRE of this version (if not specified,
+     *     uses the Java version of the official image)
+     * @since 18.10.0RC1
+     */
+    String remoteSolrJavaVersion() default "";
+
+    /**
      * @return the docker image tag to use for Solr (if not specified, uses the "latest" tag)
      * @since 18.3.0RC1
      */

@@ -25,6 +25,8 @@ import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -88,12 +90,28 @@ public final class DockerTestUtils
 
     private static List<String> pulledImages = new ArrayList<>();
 
+    /**
+     * The images built by the tests, which don't exist on dockerhub.
+     */
+    private static Set<String> localImages = ConcurrentHashMap.newKeySet();
+
     private static final ExtensionContext.Namespace NAMESPACE =
         ExtensionContext.Namespace.create(XWikiDockerExtension.class);
 
     private DockerTestUtils()
     {
         // Prevents instantiation.
+    }
+
+    /**
+     * Declare an image built by the tests, for a container that can't be a {@link XWikiLocalGenericContainer}, so that
+     * it's not pulled from dockerhub where it doesn't exist.
+     *
+     * @param dockerImageName the name of the image, as returned by {@link GenericContainer#getDockerImageName()}
+     */
+    public static void registerLocalImage(String dockerImageName)
+    {
+        localImages.add(dockerImageName);
     }
 
     /**
@@ -165,9 +183,9 @@ public final class DockerTestUtils
         // - we're offline
         // - we've already pulled this image in this test run
         // - the container corresponds to an image that's been dynamically built by the test and thus that doesn't
-        // exists on dockerhub.
+        // exists on dockerhub (a XWikiLocalGenericContainer or an image registered with registerLocalImage()).
         if (!testConfiguration.isOffline() && !pulledImages.contains(dockerImageName)
-            && !(container instanceof XWikiLocalGenericContainer)) {
+            && !(container instanceof XWikiLocalGenericContainer) && !localImages.contains(dockerImageName)) {
             // Pull images once every day (to avoid the 200 pull rate limit of dockerhub when authenticated).
             container.withImagePullPolicy(new DurationImagePullPolicy(PULL_INTERVAL));
             pulledImages.add(dockerImageName);
