@@ -47,6 +47,16 @@
       <optional>true</optional>
     </dependency>
     <dependency>
+      <!-- The rights filter, loaded by the plugin when Solr runs on Java 21 or later, packaged with its dependencies
+           in the lib/ directory -->
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-search-solr-server-rights</artifactId>
+      <version>${project.version}</version>
+      <!-- This dependency is packaged so we don't want it to be seen as a transitive dependency by Maven -->
+      <!-- We cannot use provided scope because it apparently hide the JAR from maven-assembly-plugin -->
+      <optional>true</optional>
+    </dependency>
+    <dependency>
       <groupId>ua.net.nlp</groupId>
       <artifactId>morfologik-ukrainian-lt</artifactId>
       <version>6.8.6</version>

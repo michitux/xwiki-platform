@@ -32,10 +32,10 @@ import org.xwiki.security.UserSecurityReference;
 import org.xwiki.security.authorization.AuthorizationSettler;
 import org.xwiki.security.authorization.SecurityAccess;
 import org.xwiki.security.authorization.SecurityAccessEntry;
-import org.xwiki.security.authorization.SecurityRule;
 import org.xwiki.security.authorization.SecurityRuleEntry;
 import org.xwiki.security.internal.GroupSecurityEntry;
 import org.xwiki.security.settlement.internal.AbstractSettlement;
+import org.xwiki.security.settlement.internal.LevelType;
 import org.xwiki.security.settlement.internal.SettledAccess;
 import org.xwiki.security.settlement.internal.SettlementLevel;
 import org.xwiki.text.XWikiToStringBuilder;
@@ -122,7 +122,7 @@ abstract class AbstractAuthorizationSettler implements AuthorizationSettler
     {
         SettlementRights rights = SettlementRights.get();
         SecurityReference reference = null;
-        List<SettlementLevel<SecurityRule>> levels = new ArrayList<>(ruleEntries.size());
+        List<SettlementLevel> levels = new ArrayList<>(ruleEntries.size());
 
         for (SecurityRuleEntry entry : ruleEntries) {
             if (!entry.isEmpty()) {
@@ -130,27 +130,22 @@ abstract class AbstractAuthorizationSettler implements AuthorizationSettler
                 if (reference == null) {
                     reference = entry.getReference();
                 }
-                levels.add(new SettlementLevel<>(rights.getEnabledRights(entry.getReference()), entry.getRules()));
+                levels.add(new SettlementLevel(rights.getTable().getEnabledRights(LevelType.of(entry.getReference())),
+                    entry.getRules()));
             }
             if (reference == null && entry.getReference().getType() == EntityType.WIKI) {
                 reference = entry.getReference();
             }
         }
 
-        // Deny all by default for users from another wiki.
-        boolean denyUndetermined = !user.isGlobal() && reference != null
-            && !user.getOriginalReference().getWikiReference().equals(reference.extractReference(EntityType.WIKI));
-
-        SettledAccess access =
-            getSettlement(rights).settle(rights.getTable(), user, groups, levels, denyUndetermined);
+        SettledAccess access = getSettlement().settle(rights.getTable(), user, groups, levels,
+            AbstractSettlement.isDenyUndetermined(user, reference));
 
         return new InternalSecurityAccessEntry(user, reference, rights.toSecurityAccess(access));
     }
 
     /**
-     * @param rights the registered rights
      * @return the settlement to use, which computes the access of each level
      */
-    protected abstract AbstractSettlement<SecurityRule, UserSecurityReference, GroupSecurityReference> getSettlement(
-        SettlementRights rights);
+    protected abstract AbstractSettlement getSettlement();
 }

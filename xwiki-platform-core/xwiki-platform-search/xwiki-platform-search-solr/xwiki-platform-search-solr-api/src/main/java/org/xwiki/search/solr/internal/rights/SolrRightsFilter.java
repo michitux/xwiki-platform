@@ -23,27 +23,41 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 
 import javax.inject.Inject;
+import javax.inject.Provider;
 import javax.inject.Singleton;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.solr.client.solrj.SolrQuery;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.model.reference.DocumentReference;
-import org.xwiki.model.reference.WikiReference;
 import org.xwiki.search.solr.internal.api.SolrConfiguration;
+import org.xwiki.search.solr.internal.api.SolrInstance;
+import org.xwiki.search.solr.internal.rightsfilter.contract.EntityKeys;
+import org.xwiki.search.solr.internal.rightsfilter.contract.RightsClause;
+import org.xwiki.search.solr.internal.rightsfilter.contract.RightsFilterContract;
+import org.xwiki.search.solr.internal.rightsfilter.contract.RightsTableCodec;
+import org.xwiki.search.solr.internal.rightsfilter.contract.ViewRights;
 import org.xwiki.security.authorization.AuthorizationManager;
+import org.xwiki.security.authorization.AuthorizationManagerConfiguration;
+import org.xwiki.security.authorization.RightDescription;
 import org.xwiki.security.authorization.internal.SettlementRights;
 import org.xwiki.security.settlement.internal.RightTable;
-import org.xwiki.security.settlement.internal.RightTableCodec;
-import org.xwiki.security.settlement.internal.StringListCodec;
 import org.xwiki.user.group.GroupManager;
 import org.xwiki.user.group.WikiTarget;
 import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
 /**
- * Creates the {@code {!xwikirights}} filter query that makes Solr keep only the documents a user may view, applied
- * by the search core's rights filter (see {@link SolrRightsMetadataExtractor} for the indexed data it relies on).
+ * Builds the clause of the rights filter of the search core ({@code {!xwikirights ...}}, see {@link RightsClause}),
+ * which makes Solr keep only the documents the user may view, so that the results, the counts and the facets only
+ * consider them. The filter relies on the indexed data described in {@link SolrRightsMetadataExtractor}.
+ * <p>
+ * The filter is only used when the search core supports it: it needs the Java version of XWiki, which a remote Solr
+ * may not run. XWiki asks the core once (and again every few minutes while it doesn't), and otherwise only checks the
+ * view right of the results itself, which makes counts and facets include documents the user can't view.
  *
  * @version $Id$
  * @since 18.10.0RC1
@@ -52,7 +66,16 @@ import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 @Singleton
 public class SolrRightsFilter
 {
-    private static final String PARSER = "xwikirights";
+    /** The hint of the default authorization settler. */
+    private static final String DEFAULT_SETTLER = "default";
+
+    /** The hint of the authorization settler where rules have priorities. */
+    private static final String PRIORITY_SETTLER = "priority";
+
+    /** How long to wait before asking again a search core that doesn't support the filter. */
+    private static final long PROBE_RETRY_DELAY = TimeUnit.MINUTES.toNanos(5);
+
+    private static final String ROOT_CAUSE = "Root cause: [{}]";
 
     @Inject
     private SolrConfiguration configuration;
@@ -61,38 +84,123 @@ public class SolrRightsFilter
     private AuthorizationManager authorizationManager;
 
     @Inject
+    private AuthorizationManagerConfiguration authorizationConfiguration;
+
+    @Inject
     private GroupManager groupManager;
 
     @Inject
     private WikiDescriptorManager wikiDescriptorManager;
 
     @Inject
-    private SolrRightsMetadataExtractor keys;
+    private Provider<SolrInstance> solrInstanceProvider;
 
     @Inject
     private Logger logger;
 
-    private RightTable encodedTable;
+    private SettlementRights encodedSnapshot;
 
     private String encodedRights;
 
+    /** {@code null} until the search core was asked, then whether it supports the filter. */
+    private volatile Boolean available;
+
+    private volatile long nextProbe;
+
     /**
-     * @return {@code true} if Solr queries should filter the documents the users may not view
+     * @return {@code true} if the clause of the filter must be added to the queries
      */
     public boolean isEnabled()
     {
-        // TODO: rows indexed before the rights fields existed have no docref and are hidden by the filter, while
-        // rules that aren't indexed yet make what they govern look public in counts and facets (the results are still
-        // checked by the query executor). The search core of 18.10 is recreated, so every row is reindexed, but a
-        // marker telling that the index holds all the rules is still needed for remote Solr instances and future
-        // changes of the indexed rules: the filter should only be applied once it's there.
-        return this.configuration.isRightsFilterEnabled();
+        return this.configuration.isRightsFilterEnabled() && getSettlement() != null && isAvailable();
+    }
+
+    /**
+     * @return the name of the settlement of the search core matching the authorization settler of XWiki, or
+     *     {@code null} if the search core doesn't support it
+     */
+    private String getSettlement()
+    {
+        String settler = this.authorizationConfiguration.getAuthorizationSettler();
+        if (DEFAULT_SETTLER.equals(settler)) {
+            return RightsFilterContract.SETTLEMENT_DEFAULT;
+        } else if (PRIORITY_SETTLER.equals(settler)) {
+            return RightsFilterContract.SETTLEMENT_PRIORITIZING;
+        }
+        return null;
+    }
+
+    private boolean isAvailable()
+    {
+        Boolean currentlyAvailable = this.available;
+        if (Boolean.TRUE.equals(currentlyAvailable)
+            || Boolean.FALSE.equals(currentlyAvailable) && System.nanoTime() < this.nextProbe)
+        {
+            return currentlyAvailable;
+        }
+        synchronized (this) {
+            if (this.available == null || !this.available && System.nanoTime() >= this.nextProbe) {
+                probe();
+            }
+            return this.available;
+        }
+    }
+
+    private void probe()
+    {
+        SolrQuery query = new SolrQuery("*:*");
+        query.setRows(0);
+        query.addFilterQuery(RightsClause.probe());
+        try {
+            this.solrInstanceProvider.get().query(query);
+            if (Boolean.FALSE.equals(this.available)) {
+                this.logger.info("The search core now filters the results according to the view right.");
+            }
+            this.available = Boolean.TRUE;
+        } catch (Exception e) {
+            setUnavailable(e);
+        }
+    }
+
+    private void setUnavailable(Exception cause)
+    {
+        if (!Boolean.FALSE.equals(this.available)) {
+            this.logger.warn("The search core doesn't support filtering the results according to the view right, "
+                + "XWiki checks the results itself, which makes counts and facets include documents the user may not "
+                + "view. A remote Solr needs Java 21 or later and the libraries of the current search core. "
+                + ROOT_CAUSE, ExceptionUtils.getRootCauseMessage(cause));
+        }
+        this.available = Boolean.FALSE;
+        this.nextProbe = System.nanoTime() + PROBE_RETRY_DELAY;
+    }
+
+    /**
+     * Tells if a query failed because the search core doesn't support the filter (anymore), e.g., after a remote Solr
+     * was replaced. The filter is then not used until the search core supports it again.
+     *
+     * @param error the error of a query with the clause of the filter
+     * @return {@code true} if the query failed because of the filter, and can be sent again without its clause
+     */
+    public boolean handleQueryError(Exception error)
+    {
+        for (Throwable cause : ExceptionUtils.getThrowableList(error)) {
+            String message = cause.getMessage();
+            if (message != null && (message.contains(RightsFilterContract.UNAVAILABLE)
+                || message.contains("Unsupported format version") || message.contains("xwikirights")))
+            {
+                synchronized (this) {
+                    setUnavailable(error);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * @param user the user, {@code null} for the guest user
-     * @return the filter query keeping only the documents the user may view, or {@code null} if the user may view
-     *     everything
+     * @return the clause filtering the results according to the view right of the user, or {@code null} if no
+     *     filtering is needed
      */
     public String getFilterQuery(DocumentReference user)
     {
@@ -101,18 +209,14 @@ public class SolrRightsFilter
         if (user != null && this.authorizationManager.isSuperAdmin(user)) {
             return null;
         }
-
-        WikiReference mainWiki = new WikiReference(this.wikiDescriptorManager.getMainWikiId());
-
-        return String.format("{!%s user=%s groups=%s mainWiki=%s rights=%s}", PARSER,
-            quote(user != null ? this.keys.getSubject(user) : ""), quote(StringListCodec.encode(getGroups(user))),
-            quote(this.keys.getWikiKey(mainWiki)), quote(getEncodedRights()));
+        String settlement = getSettlement();
+        if (settlement == null) {
+            return null;
+        }
+        return new RightsClause(user != null ? EntityKeys.getKey(user) : null, getGroups(user), getEncodedRights(),
+            settlement).encode();
     }
 
-    /**
-     * @return all the groups of the user that can match a rule: the groups of its own wiki for a local user, and the
-     *     groups of all the wikis for a global user
-     */
     private List<String> getGroups(DocumentReference user)
     {
         // The guest user isn't in any group.
@@ -133,14 +237,14 @@ public class SolrRightsFilter
         } catch (Exception e) {
             // Without the groups, the user sees less, never more.
             this.logger.warn("Failed to get the groups of [{}] for filtering Solr results, ignoring them. "
-                + "Root cause: [{}]", user, e.getMessage());
+                + ROOT_CAUSE, user, ExceptionUtils.getRootCauseMessage(e));
             this.logger.debug("Full stack trace:", e);
             return List.of();
         }
 
         Collection<String> serializedGroups = new TreeSet<>();
         for (DocumentReference group : groups) {
-            serializedGroups.add(this.keys.getSubject(group));
+            serializedGroups.add(EntityKeys.getKey(group));
         }
 
         return new ArrayList<>(serializedGroups);
@@ -148,22 +252,18 @@ public class SolrRightsFilter
 
     private String getEncodedRights()
     {
-        RightTable table = SettlementRights.get().getTable();
+        SettlementRights snapshot = SettlementRights.get();
         synchronized (this) {
-            if (this.encodedTable != table) {
-                this.encodedRights = RightTableCodec.encode(table);
-                this.encodedTable = table;
+            if (this.encodedSnapshot != snapshot) {
+                RightTable table = snapshot.getTable();
+                List<RightDescription> rights = new ArrayList<>();
+                for (int i = 0; i < table.size(); i++) {
+                    rights.add(table.get(i));
+                }
+                this.encodedRights = RightsTableCodec.encode(ViewRights.select(rights));
+                this.encodedSnapshot = snapshot;
             }
-
             return this.encodedRights;
         }
-    }
-
-    /**
-     * @return the value as a quoted local parameter value
-     */
-    private static String quote(String value)
-    {
-        return '\'' + value.replace("\\", "\\\\").replace("'", "\\'") + '\'';
     }
 }

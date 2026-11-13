@@ -21,22 +21,19 @@ package org.xwiki.search.solr.internal.rightsfilter;
 
 import org.apache.lucene.search.Query;
 import org.apache.solr.common.params.SolrParams;
+import org.apache.solr.core.SolrCore;
 import org.apache.solr.request.SolrQueryRequest;
 import org.apache.solr.search.QParser;
 import org.apache.solr.search.QParserPlugin;
 import org.apache.solr.search.SyntaxError;
 
 /**
- * Parses the {@code {!xwikirights}} filter, which keeps only the rows the given user may view. The user is described
- * by local parameters only, never by other request parameters, so that nothing outside the filter clause can change
- * it:
- * <ul>
- * <li>{@code user}: the serialized reference of the user, empty for the guest user;</li>
- * <li>{@code groups}: all the groups of the user in every wiki of the search, as a list encoded with XWiki's
- * {@code StringListCodec};</li>
- * <li>{@code mainWiki}: the key of the main wiki ({@code wikiId:});</li>
- * <li>{@code rights}: the registered rights, encoded with XWiki's {@code RightTableCodec}.</li>
- * </ul>
+ * Parses the {@code {!xwikirights ...}} filter, which keeps only the rows the user of the query may view. The user is
+ * described by local parameters only, never by other request parameters, so that nothing outside the filter clause can
+ * change it. The format of the clause is defined by XWiki's {@code RightsClause}, and the filter is implemented by the
+ * {@link RightsFilter} of the core; when it's unavailable, parsing the clause fails with an error starting with
+ * {@value RightsFilters#UNAVAILABLE}.
+ * <p>
  * The filter is always a post filter: it runs on the documents matched by the query and the other filters, before
  * they are collected, so results, counts and facets only consider viewable documents.
  *
@@ -47,18 +44,6 @@ public class XWikiRightsQParserPlugin extends QParserPlugin
 {
     /** The name of the parser. */
     public static final String NAME = "xwikirights";
-
-    /** The local parameter holding the user. */
-    public static final String USER = "user";
-
-    /** The local parameter holding the groups of the user. */
-    public static final String GROUPS = "groups";
-
-    /** The local parameter holding the main wiki key. */
-    public static final String MAIN_WIKI = "mainWiki";
-
-    /** The local parameter holding the encoded rights. */
-    public static final String RIGHTS = "rights";
 
     @Override
     public QParser createParser(String qstr, SolrParams localParams, SolrParams params, SolrQueryRequest req)
@@ -72,13 +57,13 @@ public class XWikiRightsQParserPlugin extends QParserPlugin
                 if (local == null) {
                     throw new SyntaxError("The xwikirights filter requires local parameters");
                 }
-
-                try {
-                    return new XWikiRightsQuery(new RightsRequester(local.get(USER), local.get(GROUPS),
-                        local.get(MAIN_WIKI), local.get(RIGHTS)));
-                } catch (IllegalArgumentException | NullPointerException e) {
-                    throw new SyntaxError("Invalid xwikirights filter: " + e.getMessage(), e);
+                SolrCore core = getReq().getCore();
+                RightsFilter filter = RightsFilters.get(core, -1);
+                if (filter == null) {
+                    throw new SyntaxError(
+                        RightsFilters.UNAVAILABLE + ": " + RightsFilters.getUnavailableReason(core));
                 }
+                return filter.parse(local);
             }
         };
     }

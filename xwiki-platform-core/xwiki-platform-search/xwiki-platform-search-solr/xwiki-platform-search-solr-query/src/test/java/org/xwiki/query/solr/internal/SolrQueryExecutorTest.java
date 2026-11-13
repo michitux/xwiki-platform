@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrServerException;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
@@ -220,6 +221,44 @@ class SolrQueryExecutorTest
         assertArrayEquals(new String[] {"callerFilter", "userFilter"}, solrQueries.get(0).getFilterQueries());
         assertArrayEquals(new String[] {"callerFilter", "authorFilter"}, solrQueries.get(1).getFilterQueries());
         assertArrayEquals(new String[] {"callerFilter"}, solrQueries.get(2).getFilterQueries());
+    }
+
+    @Test
+    void rightsFilterUnavailable(MockitoOldcore oldcore) throws Exception
+    {
+        DocumentReference userReference = new DocumentReference("xwiki", "XWiki", "user");
+        oldcore.getXWikiContext().setUserReference(userReference);
+        when(this.rightsFilter.isEnabled()).thenReturn(true);
+        when(this.rightsFilter.getFilterQuery(userReference)).thenReturn("userFilter");
+
+        // The search core rejects the clause of the rights filter (e.g., a remote Solr replaced by one on Java 17).
+        SolrServerException unavailable = new SolrServerException("XWiki rights filter unavailable: Java 17");
+        when(this.rightsFilter.handleQueryError(unavailable)).thenReturn(true);
+        List<List<String>> sentFilterQueries = new ArrayList<>();
+        when(this.solrInstance.query(any(SolrQuery.class))).then(invocation -> {
+            String[] filterQueries = ((SolrQuery) invocation.getArgument(0)).getFilterQueries();
+            sentFilterQueries.add(List.of(filterQueries));
+            if (List.of(filterQueries).contains("userFilter")) {
+                throw unavailable;
+            }
+            QueryResponse response = mock(QueryResponse.class);
+            when(response.getResults()).thenReturn(new SolrDocumentList());
+            return response;
+        });
+
+        DefaultQuery query = new DefaultQuery("TestQuery", null);
+        query.bindValue("fq", "callerFilter");
+        query.checkCurrentUser(true);
+        this.solrQueryExecutor.execute(query);
+
+        // Sent again without the clause, the results being checked by XWiki.
+        assertEquals(List.of(List.of("callerFilter", "userFilter"), List.of("callerFilter")), sentFilterQueries);
+
+        // Other errors aren't retried.
+        when(this.rightsFilter.handleQueryError(unavailable)).thenReturn(false);
+        QueryException error = assertThrows(QueryException.class, () -> this.solrQueryExecutor.execute(query));
+        assertEquals(unavailable, error.getCause());
+        assertEquals(3, sentFilterQueries.size());
     }
 
     @Test

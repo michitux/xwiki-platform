@@ -34,56 +34,23 @@
   <properties>
     <!-- Name to display by the Extension Manager -->
     <xwiki.extension.name>Solr Search Plugin</xwiki.extension.name>
-    <xwiki.jacoco.instructionRatio>0.95</xwiki.jacoco.instructionRatio>
+    <!-- The entry points of the rights filter only delegate to its implementation, whose module tests them on a real
+         core -->
+    <xwiki.jacoco.instructionRatio>0.73</xwiki.jacoco.instructionRatio>
     <!-- Old names of this module used for retro compatibility when resolving dependencies of old extensions -->
     <xwiki.extension.features>org.xwiki.platform:xwiki-platform-search-solr-plugin</xwiki.extension.features>
 
     <!-- We need to make sure this module is compatible with the minimum version of Java supported by Solr -->
     <xwiki.java.version>${solr.minimum.java.version}</xwiki.java.version>
-    <!-- The embedded Solr core started by the rights filter tests logs to the console (startup warnings, Lucene's JVM
-         warnings, errors of the requests expected to fail) -->
-    <xwiki.surefire.captureconsole.skip>true</xwiki.surefire.captureconsole.skip>
   </properties>
   <dependencies>
-    <!-- The settlement of XWiki's authorization, shared with the rights filter. Must stay without dependencies, as it's
-         packaged next to this module in the lib/ directory of the search core. -->
-    <dependency>
-      <groupId>org.xwiki.platform</groupId>
-      <artifactId>xwiki-platform-security-authorization-settlement</artifactId>
-      <version>${project.version}</version>
-    </dependency>
-    <!-- Declared before solr-core so that tests running an embedded core use its private copy of Jersey, which
-         solr-core's managed dependencies exclude, and get the HTTP client the core container needs. -->
-    <dependency>
-      <groupId>org.xwiki.platform</groupId>
-      <artifactId>xwiki-platform-search-solr-core-shaded</artifactId>
-      <version>${project.version}</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.solr</groupId>
-      <artifactId>solr-solrj</artifactId>
-      <scope>provided</scope>
-    </dependency>
     <dependency>
       <groupId>org.apache.solr</groupId>
       <artifactId>solr-core</artifactId>
       <scope>provided</scope>
     </dependency>
-    <!-- The cache of the verdicts, provided by Solr -->
-    <dependency>
-      <groupId>com.github.ben-manes.caffeine</groupId>
-      <artifactId>caffeine</artifactId>
-      <scope>provided</scope>
-    </dependency>
 
     <!-- Test Dependencies -->
-    <!-- Needed to run an embedded core -->
-    <dependency>
-      <groupId>javax.servlet</groupId>
-      <artifactId>javax.servlet-api</artifactId>
-      <scope>test</scope>
-    </dependency>
     <dependency>
       <groupId>org.xwiki.commons</groupId>
       <artifactId>xwiki-commons-tool-test-component</artifactId>
