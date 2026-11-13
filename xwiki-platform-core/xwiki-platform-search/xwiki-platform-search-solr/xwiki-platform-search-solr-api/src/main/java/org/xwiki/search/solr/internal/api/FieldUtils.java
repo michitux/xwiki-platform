@@ -21,6 +21,8 @@ package org.xwiki.search.solr.internal.api;
 
 import java.util.Locale;
 
+import org.xwiki.search.solr.internal.rightsfilter.contract.RightsFilterContract;
+
 import com.xpn.xwiki.doc.XWikiDocument;
 
 /**
@@ -58,12 +60,12 @@ public final class FieldUtils
     public static final String DOC_ID = "docid";
 
     /**
-     * The wiki-qualified reference of the document holding the entity, without locale, used by the Solr rights
-     * filter to find the rights that apply to each row.
+     * The key of the document holding the entity, without locale, used by the Solr rights filter to find the rights
+     * that apply to each row (see {@code EntityKeys}).
      *
      * @since 18.10.0RC1
      */
-    public static final String DOC_REF = "docref";
+    public static final String DOC_REF = RightsFilterContract.FIELD_DOC_REF;
 
     /**
      * The encoded security rules that can affect the view right, on the rows of the default locale of the documents
@@ -71,7 +73,7 @@ public final class FieldUtils
      *
      * @since 18.10.0RC1
      */
-    public static final String ACL_RULES = "acl_rules";
+    public static final String ACL_RULES = RightsFilterContract.FIELD_ACL_RULES;
 
     /**
      * The reference of the entity, including the parameters and the entity type.

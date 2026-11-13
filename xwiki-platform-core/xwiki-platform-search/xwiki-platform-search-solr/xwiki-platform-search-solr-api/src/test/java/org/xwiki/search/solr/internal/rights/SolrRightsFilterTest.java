@@ -21,14 +21,22 @@ package org.xwiki.search.solr.internal.rights;
 
 import java.util.List;
 
+import javax.inject.Provider;
+
+import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.SolrServerException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.search.solr.internal.api.SolrConfiguration;
+import org.xwiki.search.solr.internal.api.SolrInstance;
+import org.xwiki.search.solr.internal.rightsfilter.contract.RightsClause;
+import org.xwiki.search.solr.internal.rightsfilter.contract.RightsTableCodec;
+import org.xwiki.search.solr.internal.rightsfilter.contract.ViewRights;
 import org.xwiki.security.authorization.AuthorizationManager;
-import org.xwiki.security.authorization.internal.SettlementRights;
-import org.xwiki.security.settlement.internal.RightTableCodec;
+import org.xwiki.security.authorization.AuthorizationManagerConfiguration;
+import org.xwiki.security.authorization.Right;
 import org.xwiki.test.LogLevel;
 import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.ComponentTest;
@@ -42,11 +50,14 @@ import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link SolrRightsFilter}.
+ * Validates {@link SolrRightsFilter}.
  *
  * @version $Id$
  */
@@ -57,7 +68,7 @@ class SolrRightsFilterTest
 
     private static final DocumentReference LOCAL_USER = new DocumentReference("sub", "XWiki", "User");
 
-    private static final String RIGHTS = quote(RightTableCodec.encode(SettlementRights.get().getTable()));
+    private static final String RIGHTS = RightsTableCodec.encode(ViewRights.select(Right.values()));
 
     @InjectMockComponents
     private SolrRightsFilter filter;
@@ -69,13 +80,19 @@ class SolrRightsFilterTest
     private AuthorizationManager authorizationManager;
 
     @MockComponent
+    private AuthorizationManagerConfiguration authorizationConfiguration;
+
+    @MockComponent
     private GroupManager groupManager;
 
     @MockComponent
     private WikiDescriptorManager wikiDescriptorManager;
 
     @MockComponent
-    private SolrRightsMetadataExtractor keys;
+    private Provider<SolrInstance> solrInstanceProvider;
+
+    @MockComponent
+    private SolrInstance solrInstance;
 
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
@@ -85,31 +102,76 @@ class SolrRightsFilterTest
     {
         when(this.wikiDescriptorManager.getMainWikiId()).thenReturn("xwiki");
         when(this.wikiDescriptorManager.getAllIds()).thenReturn(List.of("xwiki", "sub"));
-        when(this.keys.getWikiKey(any())).then(invocation -> invocation.getArgument(0).toString() + ':');
-        when(this.keys.getSubject(any())).then(invocation -> invocation.getArgument(0).toString());
+        when(this.authorizationConfiguration.getAuthorizationSettler()).thenReturn("default");
+        when(this.solrInstanceProvider.get()).thenReturn(this.solrInstance);
     }
 
-    private static String quote(String value)
+    private static String expected(String user, String... groups)
     {
-        return '\'' + value.replace("\\", "\\\\").replace("'", "\\'") + '\'';
-    }
-
-    private static String expected(String user, String groups)
-    {
-        return "{!xwikirights user=" + quote(user) + " groups=" + quote(groups) + " mainWiki='Wiki xwiki:' rights="
-            + RIGHTS + "}";
+        return new RightsClause(user, List.of(groups), RIGHTS, "default").encode();
     }
 
     @Test
-    void isEnabled()
+    void enabledWhenTheCoreSupportsTheFilter() throws Exception
     {
+        assertFalse(this.filter.isEnabled());
+
+        when(this.configuration.isRightsFilterEnabled()).thenReturn(true);
+        assertTrue(this.filter.isEnabled());
+        assertTrue(this.filter.isEnabled());
+
+        // The core was asked once.
+        verify(this.solrInstance, times(1)).query(any(SolrQuery.class));
+    }
+
+    @Test
+    void disabledWhenTheCoreDoesntSupportTheFilter() throws Exception
+    {
+        when(this.configuration.isRightsFilterEnabled()).thenReturn(true);
+        when(this.solrInstance.query(any(SolrQuery.class)))
+            .thenThrow(new SolrServerException("XWiki rights filter unavailable: Java 17"));
+
+        assertFalse(this.filter.isEnabled());
+        assertFalse(this.filter.isEnabled());
+
+        // The core isn't asked again before a while.
+        verify(this.solrInstance, times(1)).query(any(SolrQuery.class));
+        assertTrue(this.logCapture.getMessage(0).startsWith("The search core doesn't support filtering the results "
+            + "according to the view right"));
+        assertTrue(this.logCapture.getMessage(0).endsWith("XWiki rights filter unavailable: Java 17]"));
+    }
+
+    @Test
+    void handleQueryError() throws Exception
+    {
+        when(this.configuration.isRightsFilterEnabled()).thenReturn(true);
+        assertTrue(this.filter.isEnabled());
+
+        assertFalse(this.filter.handleQueryError(new SolrServerException("Other error")));
+        assertTrue(this.filter.isEnabled());
+        assertTrue(this.filter.handleQueryError(
+            new SolrServerException("Invalid xwikirights filter", new IllegalArgumentException("x"))));
+        assertFalse(this.filter.isEnabled());
+        assertTrue(this.logCapture.getMessage(0).startsWith("The search core doesn't support filtering"));
+    }
+
+    @Test
+    void settlers()
+    {
+        when(this.authorizationConfiguration.getAuthorizationSettler()).thenReturn("priority");
+        assertEquals(new RightsClause(null, List.of(), RIGHTS, "prioritizing").encode(),
+            this.filter.getFilterQuery(null));
+
+        when(this.authorizationConfiguration.getAuthorizationSettler()).thenReturn("custom");
+        when(this.configuration.isRightsFilterEnabled()).thenReturn(true);
+        assertNull(this.filter.getFilterQuery(null));
         assertFalse(this.filter.isEnabled());
     }
 
     @Test
     void guest()
     {
-        assertEquals(expected("", "0"), this.filter.getFilterQuery(null));
+        assertEquals(expected(null), this.filter.getFilterQuery(null));
     }
 
     @Test
@@ -126,7 +188,8 @@ class SolrRightsFilterTest
         when(this.groupManager.getGroups(USER, List.of("xwiki", "sub"), true)).thenReturn(
             List.of(new DocumentReference("xwiki", "XWiki", "B'"), new DocumentReference("sub", "XWiki", "A")));
 
-        assertEquals(expected("xwiki:XWiki.User", "2,sub:XWiki.A,xwiki:XWiki.B'"), this.filter.getFilterQuery(USER));
+        assertEquals(expected("xwiki/XWiki/User", "sub/XWiki/A", "xwiki/XWiki/B%27"),
+            this.filter.getFilterQuery(USER));
     }
 
     @Test
@@ -135,7 +198,7 @@ class SolrRightsFilterTest
         when(this.groupManager.getGroups(LOCAL_USER, WikiTarget.ENTITY, true))
             .thenReturn(List.of(new DocumentReference("sub", "XWiki", "A")));
 
-        assertEquals(expected("sub:XWiki.User", "1,sub:XWiki.A"), this.filter.getFilterQuery(LOCAL_USER));
+        assertEquals(expected("sub/XWiki/User", "sub/XWiki/A"), this.filter.getFilterQuery(LOCAL_USER));
     }
 
     @Test
@@ -143,8 +206,8 @@ class SolrRightsFilterTest
     {
         when(this.groupManager.getGroups(any(), any(), any(Boolean.class))).thenThrow(new GroupException("error"));
 
-        assertEquals(expected("xwiki:XWiki.User", "0"), this.filter.getFilterQuery(USER));
+        assertEquals(expected("xwiki/XWiki/User"), this.filter.getFilterQuery(USER));
         assertEquals("Failed to get the groups of [xwiki:XWiki.User] for filtering Solr results, ignoring them. "
-            + "Root cause: [error]", this.logCapture.getMessage(0));
+            + "Root cause: [GroupException: error]", this.logCapture.getMessage(0));
     }
 }

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.xwiki.platform</groupId>
+    <artifactId>xwiki-platform-search-solr-server</artifactId>
+    <version>18.10.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>xwiki-platform-search-solr-server-rights</artifactId>
+  <name>XWiki Platform - Search - Solr - Server - Rights</name>
+  <packaging>jar</packaging>
+  <description>The rights filter of the Solr search core, which hides the documents the user isn't allowed to view by settling XWiki's security rules inside Solr. Loaded by the plugin only when Solr runs on the Java version of XWiki.</description>
+  <properties>
+    <!-- Name to display by the Extension Manager -->
+    <xwiki.extension.name>Solr Search Rights Filter</xwiki.extension.name>
+    <xwiki.jacoco.instructionRatio>0.94</xwiki.jacoco.instructionRatio>
+
+    <!-- The embedded Solr core started by the rights filter tests logs to the console (startup warnings, Lucene's JVM
+         warnings, errors of the requests expected to fail) -->
+    <xwiki.surefire.captureconsole.skip>true</xwiki.surefire.captureconsole.skip>
+  </properties>
+  <dependencies>
+    <!-- The entry points of the rights filter, which load this module -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-search-solr-server-plugin</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- The formats shared with XWiki, and XWiki's security rules and settlement. Packaged next to this module in the
+         lib/ directory of the search core, with their dependencies. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-search-solr-rights</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Declared before solr-core so that tests running an embedded core use its private copy of Jersey, which
+         solr-core's managed dependencies exclude, and get the HTTP client the core container needs. -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-search-solr-core-shaded</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.solr</groupId>
+      <artifactId>solr-solrj</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.solr</groupId>
+      <artifactId>solr-core</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- The cache of the verdicts, provided by Solr -->
+    <dependency>
+      <groupId>com.github.ben-manes.caffeine</groupId>
+      <artifactId>caffeine</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
+    <!-- Test Dependencies -->
+    <!-- Needed to run an embedded core -->
+    <dependency>
+      <!-- Used by the shaded Jersey of the core, but not listed in the reduced pom of the shaded core -->
+      <groupId>jakarta.validation</groupId>
+      <artifactId>jakarta.validation-api</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>javax.servlet</groupId>
+      <artifactId>javax.servlet-api</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.xwiki.commons</groupId>
+      <artifactId>xwiki-commons-tool-test-component</artifactId>
+      <version>${commons.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

@@ -31,9 +31,9 @@
   <description>Parent POM for Authorization APIs</description>
   <!-- Sorted Alphabetically -->
   <modules>
+    <module>xwiki-platform-security-authorization-model</module>
     <module>xwiki-platform-security-authorization-api</module>
     <module>xwiki-platform-security-authorization-bridge</module>
     <module>xwiki-platform-security-authorization-script</module>
-    <module>xwiki-platform-security-authorization-settlement</module>
   </modules>
 </project>

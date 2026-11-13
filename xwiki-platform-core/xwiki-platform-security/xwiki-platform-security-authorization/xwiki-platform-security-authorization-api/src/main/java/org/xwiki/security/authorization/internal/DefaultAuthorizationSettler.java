@@ -22,9 +22,6 @@ package org.xwiki.security.authorization.internal;
 import javax.inject.Singleton;
 
 import org.xwiki.component.annotation.Component;
-import org.xwiki.security.GroupSecurityReference;
-import org.xwiki.security.UserSecurityReference;
-import org.xwiki.security.authorization.SecurityRule;
 import org.xwiki.security.settlement.internal.AbstractSettlement;
 import org.xwiki.security.settlement.internal.DefaultSettlement;
 
@@ -41,10 +38,11 @@ import org.xwiki.security.settlement.internal.DefaultSettlement;
 @Singleton
 public class DefaultAuthorizationSettler extends AbstractAuthorizationSettler
 {
+    private final AbstractSettlement settlement = new DefaultSettlement();
+
     @Override
-    protected AbstractSettlement<SecurityRule, UserSecurityReference, GroupSecurityReference> getSettlement(
-        SettlementRights rights)
+    protected AbstractSettlement getSettlement()
     {
-        return new DefaultSettlement<>(rights.getAdapter());
+        return this.settlement;
     }
 }

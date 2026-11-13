@@ -33,19 +33,18 @@ import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.EntityReference;
 import org.xwiki.model.reference.WikiReference;
 import org.xwiki.search.solr.internal.api.FieldUtils;
+import org.xwiki.search.solr.internal.rightsfilter.contract.EntityKeys;
+import org.xwiki.search.solr.internal.rightsfilter.contract.RuleToken;
 import org.xwiki.security.DefaultSecurityReferenceFactory;
 import org.xwiki.security.SecurityReference;
 import org.xwiki.security.authorization.AuthorizationException;
-import org.xwiki.security.authorization.PortableSecurityRule;
 import org.xwiki.security.authorization.Right;
-import org.xwiki.security.authorization.RightSet;
 import org.xwiki.security.authorization.RuleState;
 import org.xwiki.security.authorization.SecurityEntryReader;
 import org.xwiki.security.authorization.SecurityRule;
 import org.xwiki.security.authorization.SecurityRuleEntry;
+import org.xwiki.security.authorization.SimplePortableSecurityRule;
 import org.xwiki.security.internal.XWikiBridge;
-import org.xwiki.security.settlement.internal.AccessState;
-import org.xwiki.security.settlement.internal.RuleToken;
 import org.xwiki.test.LogLevel;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.LogCaptureExtension;
@@ -56,8 +55,6 @@ import org.xwiki.test.junit5.mockito.MockComponent;
 import com.xpn.xwiki.test.reference.ReferenceComponentList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -106,16 +103,10 @@ class SolrRightsMetadataExtractorTest
         return entry;
     }
 
-    private static PortableSecurityRule rule(RuleState state, Set<Right> rights, Collection<DocumentReference> users,
-        Collection<DocumentReference> groups)
+    private static SimplePortableSecurityRule rule(RuleState state, Set<String> rights,
+        Collection<DocumentReference> users, Collection<DocumentReference> groups)
     {
-        PortableSecurityRule rule = mock();
-        when(rule.getState()).thenReturn(state);
-        when(rule.getRights()).thenReturn(rights);
-        when(rule.getUsers()).thenReturn(users);
-        when(rule.getGroups()).thenReturn(groups);
-        when(rule.match(any(Right.class))).then(invocation -> rights.contains(invocation.getArgument(0)));
-        return rule;
+        return new SimplePortableSecurityRule(state, rights, users, groups);
     }
 
     private void mockRules(EntityReference entity, SecurityRule... rules) throws AuthorizationException
@@ -138,22 +129,17 @@ class SolrRightsMetadataExtractorTest
     {
         DocumentReference document = new DocumentReference("wiki", Arrays.asList("A.B", "C"), "Page", Locale.FRENCH);
 
-        assertEquals("wiki:A\\.B.C.Page", this.extractor.getDocumentKey(document));
-        assertEquals("wiki:A\\.B.C.", this.extractor.getSpaceKey(document.getLastSpaceReference()));
-        assertEquals("wiki:", this.extractor.getWikiKey(WIKI));
-        assertTrue(this.extractor.getDocumentKey(document)
-            .startsWith(this.extractor.getSpaceKey(document.getLastSpaceReference())));
-        assertNull(this.extractor.getSubject(null));
+        assertEquals("wiki/A%2EB/C/Page", this.extractor.getDocumentKey(document));
     }
 
     @Test
     void documentRules() throws Exception
     {
         DocumentReference document = new DocumentReference("wiki", "Space", "Page");
-        PortableSecurityRule creatorRule = rule(RuleState.ALLOW, new RightSet(Right.CREATOR), List.of(USER), List.of());
-        PortableSecurityRule viewRule =
-            rule(RuleState.ALLOW, new RightSet(Right.VIEW, Right.COMMENT), Arrays.asList(USER, null), List.of(GROUP));
-        PortableSecurityRule editDenyRule = rule(RuleState.DENY, new RightSet(Right.EDIT), List.of(USER), List.of());
+        SimplePortableSecurityRule creatorRule = rule(RuleState.ALLOW, Set.of("creator"), List.of(USER), List.of());
+        SimplePortableSecurityRule viewRule =
+            rule(RuleState.ALLOW, Set.of("view", "comment"), Arrays.asList(USER, null), List.of(GROUP));
+        SimplePortableSecurityRule editDenyRule = rule(RuleState.DENY, Set.of("edit"), List.of(USER), List.of());
         mockRules(document, creatorRule, viewRule, editDenyRule);
 
         List<RuleToken> tokens = extract(new DocumentReference(document, Locale.FRENCH));
@@ -161,11 +147,8 @@ class SolrRightsMetadataExtractorTest
         // The creator rule and the edit deny without edit allow can't affect the view right.
         assertEquals(1, tokens.size());
         RuleToken token = tokens.get(0);
-        assertEquals("wiki:Space.Page", token.getEntityKey());
-        assertEquals(AccessState.ALLOW, token.getState());
-        assertEquals(List.of("view", "comment"), token.getRights());
-        assertEquals(Arrays.asList("wiki:XWiki.User", null), token.getUsers());
-        assertEquals(List.of("wiki:XWiki.Group"), token.getGroups());
+        assertEquals("wiki/Space/Page", token.getEntityKey());
+        assertEquals(viewRule, token.toRule(EntityKeys::getDocumentReference));
     }
 
     @Test
@@ -174,17 +157,18 @@ class SolrRightsMetadataExtractorTest
         DocumentReference webPreferences = new DocumentReference("wiki", "Space", "WebPreferences");
         DocumentReference wikiPreferences = new DocumentReference("wiki", "XWiki", "XWikiPreferences");
         mockRules(webPreferences.getLastSpaceReference(),
-            rule(RuleState.DENY, new RightSet(Right.VIEW), List.of(), List.of(GROUP)));
-        mockRules(WIKI, rule(RuleState.ALLOW, new RightSet(Right.ADMIN), List.of(USER), List.of()));
+            rule(RuleState.DENY, Set.of("view"), List.of(), List.of(GROUP)));
+        SimplePortableSecurityRule adminRule = rule(RuleState.ALLOW, Set.of("admin"), List.of(USER), List.of());
+        mockRules(WIKI, adminRule);
 
         List<RuleToken> spaceTokens = extract(webPreferences);
         assertEquals(1, spaceTokens.size());
-        assertEquals("wiki:Space.", spaceTokens.get(0).getEntityKey());
+        assertEquals("wiki/Space/", spaceTokens.get(0).getEntityKey());
 
         List<RuleToken> wikiTokens = extract(wikiPreferences);
         assertEquals(1, wikiTokens.size());
-        assertEquals("wiki:", wikiTokens.get(0).getEntityKey());
-        assertEquals(List.of("admin"), wikiTokens.get(0).getRights());
+        assertEquals("wiki/", wikiTokens.get(0).getEntityKey());
+        assertEquals(adminRule, wikiTokens.get(0).toRule(EntityKeys::getDocumentReference));
 
         // XWikiPreferences in another space doesn't hold wiki rights.
         assertEquals(List.of(), extract(new DocumentReference("wiki", "Other", "XWikiPreferences")));
@@ -202,7 +186,7 @@ class SolrRightsMetadataExtractorTest
         List<RuleToken> tokens = extract(document);
 
         assertEquals(1, tokens.size());
-        assertTrue(tokens.get(0).isOpaque());
+        assertEquals(RuleToken.TYPE_OPAQUE, tokens.get(0).getType());
     }
 
     @Test
@@ -215,8 +199,8 @@ class SolrRightsMetadataExtractorTest
         List<RuleToken> tokens = extract(document);
 
         assertEquals(1, tokens.size());
-        assertTrue(tokens.get(0).isOpaque());
+        assertEquals(RuleToken.TYPE_OPAQUE, tokens.get(0).getType());
         assertEquals("Failed to read the security rules of [wiki:Space.Page], it will be hidden from Solr search "
-            + "results. Root cause: [error]", this.logCapture.getMessage(0));
+            + "results. Root cause: [AuthorizationException: error]", this.logCapture.getMessage(0));
     }
 }

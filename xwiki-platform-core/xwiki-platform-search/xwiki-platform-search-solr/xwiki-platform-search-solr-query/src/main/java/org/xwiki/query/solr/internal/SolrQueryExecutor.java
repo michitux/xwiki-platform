@@ -152,18 +152,20 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
             // or {!graph}, functions over index statistics (docfreq, termfreq...), the terms, spellcheck and more like
             // this components, and JSON facets that change their domain. Queries built from untrusted input can't use
             // them as long as they add the untrustedParameters/solr query filter (SolrUntrustedParametersQueryFilter).
+            List<String> rightsFilterQueries = new ArrayList<>();
             if (this.rightsFilter.isEnabled()) {
                 for (DocumentReference user : new LinkedHashSet<>(usersToCheck)) {
                     String filterQuery = this.rightsFilter.getFilterQuery(user);
                     if (filterQuery != null) {
                         solrQuery.addFilterQuery(filterQuery);
+                        rightsFilterQueries.add(filterQuery);
                     }
                 }
             }
 
             this.progress.startStep(query, "query.solr.progress.execute.execute", "Execute");
 
-            QueryResponse response = this.solrInstance.query(solrQuery);
+            QueryResponse response = query(solrQuery, rightsFilterQueries);
 
             this.progress.startStep(query, "query.solr.progress.execute.filter", "Filter");
 
@@ -181,6 +183,23 @@ public class SolrQueryExecutor extends AbstractQueryExecutor
         } finally {
             this.progress.popLevelProgress(query);
             this.progress.endStep(query);
+        }
+    }
+
+    private QueryResponse query(SolrQuery solrQuery, List<String> rightsFilterQueries) throws Exception
+    {
+        try {
+            return this.solrInstance.query(solrQuery);
+        } catch (Exception e) {
+            // The search core doesn't support the rights filter anymore (e.g., a remote Solr was replaced): send the
+            // query again without it, the access rights of the results being checked below anyway.
+            if (!rightsFilterQueries.isEmpty() && this.rightsFilter.handleQueryError(e)) {
+                for (String filterQuery : rightsFilterQueries) {
+                    solrQuery.removeFilterQuery(filterQuery);
+                }
+                return this.solrInstance.query(solrQuery);
+            }
+            throw e;
         }
     }
 

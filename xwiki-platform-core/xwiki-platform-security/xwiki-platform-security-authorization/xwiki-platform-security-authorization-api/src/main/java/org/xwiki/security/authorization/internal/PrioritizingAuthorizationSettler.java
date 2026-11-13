@@ -23,9 +23,6 @@ import javax.inject.Named;
 import javax.inject.Singleton;
 
 import org.xwiki.component.annotation.Component;
-import org.xwiki.security.GroupSecurityReference;
-import org.xwiki.security.UserSecurityReference;
-import org.xwiki.security.authorization.SecurityRule;
 import org.xwiki.security.settlement.internal.AbstractSettlement;
 import org.xwiki.security.settlement.internal.PrioritizingSettlement;
 
@@ -44,28 +41,11 @@ import org.xwiki.security.settlement.internal.PrioritizingSettlement;
 @Singleton
 public class PrioritizingAuthorizationSettler extends AbstractAuthorizationSettler
 {
-    /**
-     * Priority of rights specified for "all group".
-     */
-    private static final int ALL_GROUP_PRIORITY = 0;
+    private final AbstractSettlement settlement = new PrioritizingSettlement();
 
     @Override
-    protected AbstractSettlement<SecurityRule, UserSecurityReference, GroupSecurityReference> getSettlement(
-        SettlementRights rights)
+    protected AbstractSettlement getSettlement()
     {
-        return new PrioritizingSettlement<>(rights.getAdapter(), this::getPriority);
-    }
-
-    /**
-     * @param group A group identifier.
-     * @return the priority for the group.
-     */
-    private int getPriority(GroupSecurityReference group)
-    {
-        if ("XWikiAllGroup".equals(group.getName())) {
-            return ALL_GROUP_PRIORITY;
-        } else {
-            return ALL_GROUP_PRIORITY + 1;
-        }
+        return this.settlement;
     }
 }

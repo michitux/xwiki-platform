@@ -31,7 +31,7 @@
   <name>XWiki Platform - Security - Authorization - API</name>
   <description>Controls permissions to all the wiki elements</description>
   <properties>
-    <xwiki.jacoco.instructionRatio>0.77</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.75</xwiki.jacoco.instructionRatio>
     <!-- TODO: Remove once the tests have been fixed to not output anything to the console! -->
     <xwiki.surefire.captureconsole.skip>true</xwiki.surefire.captureconsole.skip>
     <!-- Name to display by the Extension Manager -->
@@ -40,7 +40,7 @@
   <dependencies>
     <dependency>
       <groupId>org.xwiki.platform</groupId>
-      <artifactId>xwiki-platform-security-authorization-settlement</artifactId>
+      <artifactId>xwiki-platform-security-authorization-model</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
@@ -84,11 +84,24 @@
       <version>${commons.version}</version>
       <scope>test</scope>
     </dependency>
-    <dependency>
-      <groupId>org.apache.commons</groupId>
-      <artifactId>commons-collections4</artifactId>
-      <type>test-jar</type>
-      <scope>test</scope>
-    </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.revapi</groupId>
+        <artifactId>revapi-maven-plugin</artifactId>
+        <configuration>
+          <!-- The rights, rules and security references moved to the model module, in the same packages: compare the
+               previous version of this module with this module and the model module together. -->
+          <oldArtifacts>
+            <artifact>${project.groupId}:${project.artifactId}:${xwiki.compatibility.previous.version}</artifact>
+          </oldArtifacts>
+          <newArtifacts>
+            <artifact>${project.groupId}:${project.artifactId}:${project.version}</artifact>
+            <artifact>${project.groupId}:xwiki-platform-security-authorization-model:${project.version}</artifact>
+          </newArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>
