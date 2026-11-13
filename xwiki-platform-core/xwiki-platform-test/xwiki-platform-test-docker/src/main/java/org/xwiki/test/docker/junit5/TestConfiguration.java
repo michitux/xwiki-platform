@@ -121,6 +121,8 @@ public class TestConfiguration
 
     private SolrMode solrMode;
 
+    private String remoteSolrJavaVersion;
+
     private String remoteSolrTag;
 
     private XWikiInstances xwikiInstances;
@@ -167,6 +169,7 @@ public class TestConfiguration
         mergeBlobStore(testConfiguration.blobStore);
         mergeBlobStoreTag(testConfiguration.getBlobStoreTag());
         mergeSolrMode(testConfiguration.solrMode);
+        mergeRemoteSolrJavaVersion(testConfiguration.getRemoteSolrJavaVersion());
         mergeRemoteSolrTag(testConfiguration.getRemoteSolrTag());
         mergeXWikiInstances(testConfiguration.getXWikiInstances());
         mergeWikiDescriptorTarget(testConfiguration.wikiDescriptorTarget);
@@ -450,6 +453,19 @@ public class TestConfiguration
             }
         } else {
             this.solrMode = solrMode;
+        }
+    }
+
+    private void mergeRemoteSolrJavaVersion(String remoteSolrJavaVersion) throws DockerTestException
+    {
+        if (getRemoteSolrJavaVersion() != null) {
+            if (remoteSolrJavaVersion != null && !getRemoteSolrJavaVersion().equals(remoteSolrJavaVersion)) {
+                throw new DockerTestException(
+                    String.format("Cannot merge remote solr Java version [%s] since it was already specified as [%s]",
+                        remoteSolrJavaVersion, getRemoteSolrJavaVersion()));
+            }
+        } else {
+            this.remoteSolrJavaVersion = remoteSolrJavaVersion;
         }
     }
 
@@ -1143,6 +1159,25 @@ public class TestConfiguration
     public void setSolrMode(SolrMode solrMode)
     {
         this.solrMode = solrMode;
+    }
+
+    /**
+     * @return the Java version to run the remote solr container on, if it's not the one of the official Solr image
+     *     (if not specified, uses the Java version of the official image)
+     * @since 18.10.0RC1
+     */
+    public String getRemoteSolrJavaVersion()
+    {
+        return this.remoteSolrJavaVersion;
+    }
+
+    /**
+     * @param remoteSolrJavaVersion see {@link #getRemoteSolrJavaVersion()}
+     * @since 18.10.0RC1
+     */
+    public void setRemoteSolrJavaVersion(String remoteSolrJavaVersion)
+    {
+        this.remoteSolrJavaVersion = remoteSolrJavaVersion;
     }
 
     /**
