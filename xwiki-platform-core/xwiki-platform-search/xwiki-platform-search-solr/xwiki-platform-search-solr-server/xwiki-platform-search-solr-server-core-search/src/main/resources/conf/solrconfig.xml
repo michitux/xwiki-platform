@@ -492,16 +492,10 @@
           -->
       </arr>
     </listener>
-    <!-- XWIKI: prepare the data of the xwikirights filter for each searcher, before it serves queries. The maximum size
-         of the verdicts cached for the users, in MB, defaults to a tenth of the maximum heap size: it can be set with
-         the property xwiki.rightsFilter.verdictCacheMaxRamMB (a system property of Solr, or a property of the core).
-         Both listeners must have the same arguments. -->
-    <listener event="newSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener">
-      <str name="verdictCacheMaxRamMB">${xwiki.rightsFilter.verdictCacheMaxRamMB:}</str>
-    </listener>
-    <listener event="firstSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener">
-      <str name="verdictCacheMaxRamMB">${xwiki.rightsFilter.verdictCacheMaxRamMB:}</str>
-    </listener>
+    <!-- XWIKI: prepare the data of the xwikirights filter for each searcher, before it serves queries (the filter is
+         configured on its query parser, below). -->
+    <listener event="newSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener"/>
+    <listener event="firstSearcher" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsSearcherListener"/>
     <listener event="firstSearcher" class="solr.QuerySenderListener">
       <arr name="queries">
         <!--
@@ -1017,8 +1011,13 @@
 
   <!-- A custom XWiki Query Parser Plugin that adds dynamic aliases for multilingual fields -->
   <queryParser name="xdismax" class="org.xwiki.search.solr.internal.XWikiDismaxQParserPlugin" />
-  <!-- XWIKI: the filter applying XWiki's view right ({!xwikirights ...}), prepared by the XWikiRightsSearcherListener -->
-  <queryParser name="xwikirights" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsQParserPlugin" />
+  <!-- XWIKI: the filter applying XWiki's view right ({!xwikirights ...}), prepared by the XWikiRightsSearcherListener.
+       The maximum size of the verdicts cached for the users, in MB, defaults to a tenth of the maximum heap size: it
+       can be set with the property xwiki.rightsFilter.verdictCacheMaxRamMB (a system property of Solr, or a property
+       of the core). -->
+  <queryParser name="xwikirights" class="org.xwiki.search.solr.internal.rightsfilter.XWikiRightsQParserPlugin">
+    <str name="verdictCacheMaxRamMB">${xwiki.rightsFilter.verdictCacheMaxRamMB:}</str>
+  </queryParser>
 
   <!-- Function Parsers
 

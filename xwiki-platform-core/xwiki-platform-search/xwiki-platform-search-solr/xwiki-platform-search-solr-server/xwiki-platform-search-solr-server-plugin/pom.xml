@@ -36,7 +36,7 @@
     <xwiki.extension.name>Solr Search Plugin</xwiki.extension.name>
     <!-- The entry points of the rights filter only delegate to its implementation, whose module tests them on a real
          core -->
-    <xwiki.jacoco.instructionRatio>0.73</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.74</xwiki.jacoco.instructionRatio>
     <!-- Old names of this module used for retro compatibility when resolving dependencies of old extensions -->
     <xwiki.extension.features>org.xwiki.platform:xwiki-platform-search-solr-plugin</xwiki.extension.features>
 
