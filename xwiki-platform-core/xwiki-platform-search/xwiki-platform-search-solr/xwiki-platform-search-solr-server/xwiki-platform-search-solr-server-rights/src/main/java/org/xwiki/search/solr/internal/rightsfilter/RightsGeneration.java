@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.xwiki.search.solr.internal.rightsfilter.contract.EntityKeys;
 import org.xwiki.security.authorization.RuleState;
 import org.xwiki.security.settlement.internal.RightTable;
 import org.xwiki.security.settlement.internal.SettlementLevel;
@@ -48,22 +47,18 @@ public final class RightsGeneration
 
     private final List<RightsEntity> entities;
 
-    private final Map<String, Integer> wikiIndexes;
-
     private final EntityChanges changes;
 
-    /** The levels of the entities, by main wiki and registered rights. */
+    /** The levels of the entities, by settlement and rights of the requesters. */
     private final Map<String, Hierarchy> hierarchies = new ConcurrentHashMap<>();
 
     /**
      * @param entities the entities declaring rights, and all the wikis
-     * @param wikiIndexes the index of each wiki by key
      * @param changes the changes that led to this generation
      */
-    public RightsGeneration(List<RightsEntity> entities, Map<String, Integer> wikiIndexes, EntityChanges changes)
+    public RightsGeneration(List<RightsEntity> entities, EntityChanges changes)
     {
         this.entities = entities;
-        this.wikiIndexes = wikiIndexes;
         this.changes = changes;
     }
 
@@ -92,16 +87,6 @@ public final class RightsGeneration
     }
 
     /**
-     * @param wikiKey the key of a wiki
-     * @return the index of the wiki, or -1 if it's unknown
-     */
-    public int getWikiIndex(String wikiKey)
-    {
-        Integer index = this.wikiIndexes.get(wikiKey);
-        return index != null ? index : -1;
-    }
-
-    /**
      * @param requester the user for whom a query is filtered
      * @param entityIndex the index of an entity
      * @return {@code true} if the requester may view the entity
@@ -123,8 +108,6 @@ public final class RightsGeneration
     {
         private final RightTable rights;
 
-        private final int mainWiki;
-
         /**
          * The levels of each entity, filled lazily. Concurrent queries compute and write equal immutable lists.
          */
@@ -134,7 +117,6 @@ public final class RightsGeneration
         Hierarchy(RightsRequester requester)
         {
             this.rights = requester.getRights();
-            this.mainWiki = getWikiIndex(EntityKeys.MAIN_WIKI_KEY);
             this.levels = new List[getEntities().size()];
         }
 
@@ -163,8 +145,8 @@ public final class RightsGeneration
         }
 
         /**
-         * @return the levels of the hierarchy of the entity that declare rights, the most specific first, then the
-         *     main wiki
+         * @return the levels of the hierarchy of the entity that declare rights, the most specific first (the main wiki
+         *     last, as it's the parent of the other wikis)
          */
         private List<SettlementLevel> computeLevels(int entityIndex)
         {
@@ -172,15 +154,7 @@ public final class RightsGeneration
             if (entity.isOpaque()) {
                 return OPAQUE;
             }
-            List<SettlementLevel> parentLevels;
-            if (entity.getParent() >= 0) {
-                parentLevels = getLevels(entity.getParent());
-            } else if (this.mainWiki >= 0 && entityIndex != this.mainWiki) {
-                // A wiki other than the main wiki: the main wiki follows.
-                parentLevels = getLevels(this.mainWiki);
-            } else {
-                parentLevels = List.of();
-            }
+            List<SettlementLevel> parentLevels = entity.getParent() >= 0 ? getLevels(entity.getParent()) : List.of();
             if (parentLevels == OPAQUE || entity.getRules().isEmpty()) {
                 return parentLevels;
             }

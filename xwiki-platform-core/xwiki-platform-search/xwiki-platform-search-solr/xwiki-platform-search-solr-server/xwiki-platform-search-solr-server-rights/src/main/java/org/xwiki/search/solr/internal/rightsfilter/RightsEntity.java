@@ -51,8 +51,8 @@ public final class RightsEntity
      * @param key the key of the entity
      * @param rules the rules the entity declares that can be evaluated, in their order
      * @param opaque {@code true} if the entity also declares rules that can't be evaluated
-     * @param parent the index of the closest entity containing it, or -1 if there's none (the main wiki, which
-     *     contains the other wikis, isn't a parent)
+     * @param parent the index of the closest entity containing it (the main wiki for the other wikis), or -1 if there's
+     *     none
      */
     public RightsEntity(String key, List<SecurityRule> rules, boolean opaque, int parent)
     {
