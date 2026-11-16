@@ -36,11 +36,11 @@ class EntityChangesTest
 {
     private static final String MAIN_WIKI = EntityKeys.MAIN_WIKI_KEY;
 
-    private static final byte A = RightsView.ALLOW;
+    private static final byte A = VerdictArrays.ALLOW;
 
-    private static final byte D = RightsView.DENY;
+    private static final byte D = VerdictArrays.DENY;
 
-    private static final byte U = RightsView.UNKNOWN;
+    private static final byte U = VerdictArrays.UNKNOWN;
 
     /**
      * @return verdicts of the given values

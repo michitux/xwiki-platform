@@ -424,11 +424,9 @@ public final class RightsFilterBenchmark
 
     private static void settleAll(RightsView view, RightsRequester requester)
     {
-        int[] verdicts = view.getVerdicts(requester);
+        RightsView.Requester visibility = view.forRequester(requester);
         for (int entity = 0; entity < view.getEntities().size(); entity++) {
-            if (VerdictArrays.get(verdicts, entity) == RightsView.UNKNOWN) {
-                view.settle(requester, verdicts, entity);
-            }
+            visibility.isVisible(entity);
         }
     }
 
@@ -596,7 +594,7 @@ public final class RightsFilterBenchmark
     {
         int count = 0;
         for (int entity = 0; entity < view.getEntities().size(); entity++) {
-            if (VerdictArrays.get(verdicts, entity) != RightsView.UNKNOWN) {
+            if (VerdictArrays.get(verdicts, entity) != VerdictArrays.UNKNOWN) {
                 count++;
             }
         }

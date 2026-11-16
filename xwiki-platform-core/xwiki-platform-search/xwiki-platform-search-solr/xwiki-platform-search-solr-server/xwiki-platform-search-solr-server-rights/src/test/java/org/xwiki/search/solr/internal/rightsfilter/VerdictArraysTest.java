@@ -43,35 +43,35 @@ class VerdictArraysTest
         int[] verdicts = VerdictArrays.create(33);
         assertEquals(3, verdicts.length);
 
-        VerdictArrays.set(verdicts, 0, RightsView.ALLOW);
-        VerdictArrays.set(verdicts, 15, RightsView.DENY);
-        VerdictArrays.set(verdicts, 16, RightsView.ALLOW);
-        VerdictArrays.set(verdicts, 32, RightsView.DENY);
+        VerdictArrays.set(verdicts, 0, VerdictArrays.ALLOW);
+        VerdictArrays.set(verdicts, 15, VerdictArrays.DENY);
+        VerdictArrays.set(verdicts, 16, VerdictArrays.ALLOW);
+        VerdictArrays.set(verdicts, 32, VerdictArrays.DENY);
 
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(verdicts, 0));
-        assertEquals(RightsView.UNKNOWN, VerdictArrays.get(verdicts, 1));
-        assertEquals(RightsView.DENY, VerdictArrays.get(verdicts, 15));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(verdicts, 16));
-        assertEquals(RightsView.DENY, VerdictArrays.get(verdicts, 32));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(verdicts, 0));
+        assertEquals(VerdictArrays.UNKNOWN, VerdictArrays.get(verdicts, 1));
+        assertEquals(VerdictArrays.DENY, VerdictArrays.get(verdicts, 15));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(verdicts, 16));
+        assertEquals(VerdictArrays.DENY, VerdictArrays.get(verdicts, 32));
 
         VerdictArrays.clear(verdicts, 15);
-        assertEquals(RightsView.UNKNOWN, VerdictArrays.get(verdicts, 15));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(verdicts, 0));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(verdicts, 16));
+        assertEquals(VerdictArrays.UNKNOWN, VerdictArrays.get(verdicts, 15));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(verdicts, 0));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(verdicts, 16));
     }
 
     @Test
     void copyOfAddsUnknownVerdicts()
     {
         int[] verdicts = VerdictArrays.create(3);
-        VerdictArrays.set(verdicts, 2, RightsView.DENY);
+        VerdictArrays.set(verdicts, 2, VerdictArrays.DENY);
 
         int[] copy = VerdictArrays.copyOf(verdicts, 40);
 
         assertEquals(3, copy.length);
-        assertEquals(RightsView.DENY, VerdictArrays.get(copy, 2));
+        assertEquals(VerdictArrays.DENY, VerdictArrays.get(copy, 2));
         for (int entity = 3; entity < 40; entity++) {
-            assertEquals(RightsView.UNKNOWN, VerdictArrays.get(copy, entity));
+            assertEquals(VerdictArrays.UNKNOWN, VerdictArrays.get(copy, entity));
         }
         assertEquals(12, VerdictArrays.getSize(copy));
     }
@@ -90,7 +90,7 @@ class VerdictArraysTest
                 // Each thread sets every eighth verdict, so that all the threads write to all the words.
                 futures.add(executor.submit(() -> {
                     for (int entity = first; entity < entities; entity += threads) {
-                        VerdictArrays.set(verdicts, entity, entity % 3 == 0 ? RightsView.DENY : RightsView.ALLOW);
+                        VerdictArrays.set(verdicts, entity, entity % 3 == 0 ? VerdictArrays.DENY : VerdictArrays.ALLOW);
                     }
                 }));
             }
@@ -104,7 +104,7 @@ class VerdictArraysTest
         byte[] expected = new byte[entities];
         byte[] actual = new byte[entities];
         for (int entity = 0; entity < entities; entity++) {
-            expected[entity] = entity % 3 == 0 ? RightsView.DENY : RightsView.ALLOW;
+            expected[entity] = entity % 3 == 0 ? VerdictArrays.DENY : VerdictArrays.ALLOW;
             actual[entity] = VerdictArrays.get(verdicts, entity);
         }
         assertArrayEquals(expected, actual);
