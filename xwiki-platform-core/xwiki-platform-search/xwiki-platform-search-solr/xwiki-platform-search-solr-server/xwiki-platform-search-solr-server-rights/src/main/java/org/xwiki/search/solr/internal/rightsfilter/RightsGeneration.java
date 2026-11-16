@@ -102,19 +102,6 @@ public final class RightsGeneration
     }
 
     /**
-     * Update verdicts computed for an older generation to this one.
-     *
-     * @param verdicts the verdicts of a requester
-     * @param generation the number of the generation of the verdicts
-     * @return the verdicts for this generation, without the ones that may have changed since the given generation, or
-     *     {@code null} if they can't be updated
-     */
-    public int[] update(int[] verdicts, long generation)
-    {
-        return this.changes.update(verdicts, generation, this.entities.size());
-    }
-
-    /**
      * @param requester the user for whom a query is filtered
      * @param entityIndex the index of an entity
      * @return {@code true} if the requester may view the entity

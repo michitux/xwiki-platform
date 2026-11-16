@@ -19,10 +19,8 @@
  */
 package org.xwiki.search.solr.internal.rightsfilter;
 
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
-import org.xwiki.search.solr.internal.rightsfilter.contract.EntityKeys;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -34,8 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class EntityChangesTest
 {
-    private static final String MAIN_WIKI = EntityKeys.MAIN_WIKI_KEY;
-
     private static final byte A = VerdictArrays.ALLOW;
 
     private static final byte D = VerdictArrays.DENY;
@@ -59,18 +55,16 @@ class EntityChangesTest
     @Test
     void update()
     {
-        EntityChanges first = new EntityChanges(1, null, Set.of(MAIN_WIKI), null);
-        EntityChanges second = new EntityChanges(2, new int[] { 1 }, Set.of(), first);
-        EntityChanges third = new EntityChanges(3, new int[] { 0, 2 }, Set.of("sub/"), second);
+        EntityChanges first = new EntityChanges(1, null, null);
+        EntityChanges second = new EntityChanges(2, new int[] { 1 }, first);
+        EntityChanges third = new EntityChanges(3, new int[] { 0, 2 }, second);
         int[] verdicts = verdicts(A, D, A, D);
 
         assertArrayEquals(verdicts(A, D, A, D, U), third.update(verdicts, 3, 5));
         assertArrayEquals(verdicts(U, D, U, D, U), third.update(verdicts, 2, 5));
         assertArrayEquals(verdicts(U, U, U, D), third.update(verdicts, 1, 4));
-        // The entities were numbered again in the first generation.
+        // All the verdicts may have changed in the first generation.
         assertNull(third.update(verdicts, 0, 4));
-        // The rules of the main wiki changed, which apply everywhere.
-        assertNull(new EntityChanges(4, new int[] { 1 }, Set.of(MAIN_WIKI), third).update(verdicts, 3, 4));
         // A newer generation.
         assertNull(second.update(verdicts, 3, 4));
     }
@@ -78,9 +72,9 @@ class EntityChangesTest
     @Test
     void truncate()
     {
-        EntityChanges first = new EntityChanges(1, new int[] { 0 }, Set.of(), null);
-        EntityChanges second = new EntityChanges(2, new int[] { 1, 2 }, Set.of(), first);
-        EntityChanges third = new EntityChanges(3, new int[] { 3 }, Set.of(), second);
+        EntityChanges first = new EntityChanges(1, new int[] { 0 }, null);
+        EntityChanges second = new EntityChanges(2, new int[] { 1, 2 }, first);
+        EntityChanges third = new EntityChanges(3, new int[] { 3 }, second);
 
         third.truncate(3);
 
