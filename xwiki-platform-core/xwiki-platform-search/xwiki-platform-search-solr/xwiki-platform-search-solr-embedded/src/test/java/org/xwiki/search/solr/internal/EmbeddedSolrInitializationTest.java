@@ -28,7 +28,6 @@ import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
-import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -38,7 +37,7 @@ import org.apache.lucene.util.Version;
 import org.apache.solr.core.CoreContainer;
 import org.apache.solr.core.PluginInfo;
 import org.apache.solr.core.SolrCore;
-import org.apache.solr.core.SolrEventListener;
+import org.apache.solr.search.QParserPlugin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -159,14 +158,14 @@ class EmbeddedSolrInitializationTest
         return solrSearchCoreDirectory;
     }
 
-    private List<Object> getRightsListenerArguments(String argument) throws Exception
+    private Object getRightsParserArgument(String argument) throws Exception
     {
         Solr instance = this.componentManager.getInstance(Solr.class, EmbeddedSolr.TYPE);
         CoreContainer container = ((EmbeddedSolr) instance).getContainer();
         try (SolrCore core = container.getCore(SEARCH_SOLRCORE)) {
-            return core.getSolrConfig().getPluginInfos(SolrEventListener.class.getName()).stream()
-                .filter(info -> info.className.endsWith(".XWikiRightsSearcherListener"))
-                .map((PluginInfo info) -> info.initArgs.get(argument)).collect(Collectors.toList());
+            PluginInfo info = core.getSolrConfig().getPluginInfos(QParserPlugin.class.getName()).stream()
+                .filter(parser -> parser.name.equals("xwikirights")).findFirst().orElseThrow();
+            return info.initArgs.get(argument);
         }
     }
 
@@ -178,15 +177,15 @@ class EmbeddedSolrInitializationTest
         String property = "solr.embedded.rightsFilter.verdictCacheMaxRamMB";
         when(this.mockXWikiProperties.getProperty(eq(property), (String) isNull())).thenReturn("64");
 
-        // Both listeners of the rights filter get the size.
-        assertEquals(List.of("64", "64"), getRightsListenerArguments("verdictCacheMaxRamMB"));
+        // The query parser of the rights filter gets the size.
+        assertEquals("64", getRightsParserArgument("verdictCacheMaxRamMB"));
     }
 
     @Test
     void rightsFilterVerdictCacheSizeNotConfigured() throws Exception
     {
-        // The listener uses its default size.
-        assertEquals(List.of("", ""), getRightsListenerArguments("verdictCacheMaxRamMB"));
+        // The filter uses its default size.
+        assertEquals("", getRightsParserArgument("verdictCacheMaxRamMB"));
     }
 
     @Test

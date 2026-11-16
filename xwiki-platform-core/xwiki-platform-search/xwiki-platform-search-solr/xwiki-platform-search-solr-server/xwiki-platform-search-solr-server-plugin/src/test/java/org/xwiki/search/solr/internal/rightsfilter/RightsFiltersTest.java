@@ -19,9 +19,6 @@
  */
 package org.xwiki.search.solr.internal.rightsfilter;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.xwiki.test.LogLevel;
@@ -29,11 +26,12 @@ import org.xwiki.test.junit5.LogCaptureExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.mock;
 
 /**
- * Validates {@link RightsFilters} when the filter is unavailable: this module's tests don't have its implementation,
- * like a search core whose libraries are incomplete. The available filter is tested with its implementation.
+ * Validates {@link RightsFilters}. This module's tests don't have the implementation of the filter, like a search
+ * core whose libraries are incomplete: the available filter is tested with its implementation.
  *
  * @version $Id$
  */
@@ -56,19 +54,19 @@ class RightsFiltersTest
     }
 
     @Test
-    void unavailableFilter()
+    void coreWithoutTheParser()
     {
-        Object core = new Object();
-        List<RightsFilter> created = new ArrayList<>();
+        assertNull(RightsFilters.get(null, "search", parser -> mock()));
+        assertEquals("The core [search] doesn't register the [xwikirights] query parser, which holds the XWiki rights "
+            + "filter", this.logCapture.getMessage(0));
+    }
 
-        // Asked once per core.
-        assertNull(RightsFilters.get(core, "search", -1, created::add));
-        assertNull(RightsFilters.get(core, "search", -1, created::add));
+    @Test
+    void filterOfTheParser()
+    {
+        XWikiRightsQParserPlugin parser = new XWikiRightsQParserPlugin();
+        RightsFilter filter = mock();
 
-        assertTrue(created.isEmpty());
-        assertTrue(RightsFilters.getUnavailableReason(core).startsWith("Failed to load the filter"));
-        assertNull(RightsFilters.getUnavailableReason(new Object()));
-        assertEquals(1, this.logCapture.size());
-        assertTrue(this.logCapture.getMessage(0).startsWith(RightsFilters.UNAVAILABLE + " in core [search]: "));
+        assertSame(filter, RightsFilters.get(parser, "search", rightsParser -> rightsParser == parser ? filter : null));
     }
 }

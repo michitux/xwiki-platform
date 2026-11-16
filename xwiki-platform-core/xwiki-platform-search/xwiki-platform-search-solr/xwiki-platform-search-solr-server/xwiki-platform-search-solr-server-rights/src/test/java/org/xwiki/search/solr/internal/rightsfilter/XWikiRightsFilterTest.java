@@ -358,7 +358,7 @@ class XWikiRightsFilterTest
     {
         DefaultRightsFilter filter;
         try (SolrCore core = this.container.getCore("rights")) {
-            filter = (DefaultRightsFilter) RightsFilters.get(core, -1);
+            filter = (DefaultRightsFilter) RightsFilters.get(core);
         }
         int views = filter.getViewCount();
 
