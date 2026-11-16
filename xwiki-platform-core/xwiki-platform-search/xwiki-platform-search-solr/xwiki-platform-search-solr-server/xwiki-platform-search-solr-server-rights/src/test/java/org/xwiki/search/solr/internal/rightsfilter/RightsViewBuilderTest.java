@@ -403,8 +403,9 @@ class RightsViewBuilderTest
         assertNotSame(firstVerdicts, recomputed);
         assertArrayEquals(VerdictArrays.create(first.getEntities().size()), recomputed);
 
-        // The rules of the main wiki apply everywhere.
-        settleAll(newSpace);
+        // The rules of the main wiki apply everywhere, including the other wikis.
+        index("sub", "sub:Main.Page", allowView("sub:Main.Page", GROUP));
+        settleAll(reopen());
         index("wiki", "xwiki:XWiki.XWikiPreferences", allowView(MAIN_WIKI, GROUP));
         RightsView mainWikiChange = reopen();
         assertArrayEquals(VerdictArrays.create(mainWikiChange.getEntities().size()),

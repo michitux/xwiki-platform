@@ -100,7 +100,7 @@ public final class RightsVerdicts
      * @param requester the user for whom a query is filtered
      * @param generation the generation of the searcher of the query
      * @return the verdicts of the requester for the generation (see {@link VerdictArrays}), initially
-     *     {@link RightsView#UNKNOWN} where they aren't known yet
+     *     {@link VerdictArrays#UNKNOWN} where they aren't known yet
      */
     public int[] get(RightsRequester requester, RightsGeneration generation)
     {
@@ -143,7 +143,8 @@ public final class RightsVerdicts
     private static int[] update(RightsRequester requester, int[] verdicts, long verdictsGeneration,
         RightsGeneration generation)
     {
-        int[] updated = verdicts != null ? generation.update(verdicts, verdictsGeneration) : null;
+        int[] updated = verdicts != null
+            ? generation.getChanges().update(verdicts, verdictsGeneration, generation.getEntities().size()) : null;
         return updated != null ? updated : VerdictArrays.create(generation.getEntities().size());
     }
 }

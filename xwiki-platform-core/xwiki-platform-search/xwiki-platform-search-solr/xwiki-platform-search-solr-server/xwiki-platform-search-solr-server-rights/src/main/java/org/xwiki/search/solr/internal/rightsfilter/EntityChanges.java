@@ -21,9 +21,7 @@ package org.xwiki.search.solr.internal.rightsfilter;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
-import org.xwiki.search.solr.internal.rightsfilter.contract.EntityKeys;
 
 /**
  * The verdicts that may have changed from one {@link RightsGeneration} to the next, linked to the changes of the
@@ -42,24 +40,20 @@ public final class EntityChanges
 
     private final int[] clearedEntities;
 
-    private final Set<String> changedWikis;
-
     /** The changes of the previous generation, {@code null} once forgotten. */
     private volatile EntityChanges previous;
 
     /**
      * @param generation the number of the generation these changes lead to
-     * @param clearedEntities the indexes of the entities whose verdicts may have changed, {@code null} if all the
+     * @param clearedEntities the indexes of the entities whose verdicts may have changed, {@code null} if all of them
+     *     may have changed (e.g., the rules of the main wiki, which apply to all the entities, changed) or if the
      *     entities were numbered again, which makes the verdicts of the previous generations unusable
-     * @param changedWikis the keys of the wikis whose rules changed or that are new, as the rules of the main wiki
-     *     apply to all the entities
      * @param previous the changes that led to the previous generation, or {@code null} if there is none
      */
-    public EntityChanges(long generation, int[] clearedEntities, Set<String> changedWikis, EntityChanges previous)
+    public EntityChanges(long generation, int[] clearedEntities, EntityChanges previous)
     {
         this.generation = generation;
         this.clearedEntities = clearedEntities;
-        this.changedWikis = changedWikis;
         this.previous = previous;
     }
 
@@ -84,7 +78,7 @@ public final class EntityChanges
         List<int[]> cleared = new ArrayList<>();
         EntityChanges changes = this;
         while (changes != null && changes.generation > since) {
-            if (changes.clearedEntities == null || changes.changedWikis.contains(EntityKeys.MAIN_WIKI_KEY)) {
+            if (changes.clearedEntities == null) {
                 return null;
             }
             cleared.add(changes.clearedEntities);

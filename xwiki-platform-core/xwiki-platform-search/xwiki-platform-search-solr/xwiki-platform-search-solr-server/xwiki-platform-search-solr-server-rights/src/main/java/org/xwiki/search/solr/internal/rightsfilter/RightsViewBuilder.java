@@ -124,7 +124,7 @@ public final class RightsViewBuilder
     private boolean[] sortedContainers = new boolean[0];
 
     private RightsGeneration generation =
-        new RightsGeneration(List.of(), Map.of(), new EntityChanges(0, null, Set.of(), null));
+        new RightsGeneration(List.of(), Map.of(), new EntityChanges(0, null, null));
 
     /** {@code true} when the entities are numbered from scratch, which the verdicts can't be updated over. */
     private boolean renumbered = true;
@@ -405,7 +405,7 @@ public final class RightsViewBuilder
         mergeSortedKeys(firstNew);
         this.entities = updateEntityObjects(firstNew, changedEntities.keySet(), renumbering);
 
-        EntityChanges changes = renumbering ? new EntityChanges(this.generation.getNumber() + 1, null, Set.of(),
+        EntityChanges changes = renumbering ? new EntityChanges(this.generation.getNumber() + 1, null,
             this.generation.getChanges()) : recordChanges(firstNew, changedEntities.keySet());
         changes.truncate(MAX_REMEMBERED_CHANGES);
         this.generation = new RightsGeneration(this.entities, Map.copyOf(this.wikiIndexes), changes);
@@ -457,20 +457,21 @@ public final class RightsViewBuilder
     /**
      * Record the verdicts that depend on the new and changed entities: the verdicts of the changed entities and of the
      * existing entities below the changed and new wikis and spaces, which include the entities whose parent is a new
-     * wiki or space. The new entities themselves have no verdicts yet.
+     * wiki or space. The new entities themselves have no verdicts yet. The rules of the main wiki apply to all the
+     * entities, so changing them clears all the verdicts.
      */
     private EntityChanges recordChanges(int firstNew, Set<Integer> changedEntities)
     {
+        long number = this.generation.getNumber() + 1;
         FixedBitSet cleared = new FixedBitSet(firstNew);
-        Set<String> changedWikis = new HashSet<>();
         List<Integer> roots = new ArrayList<>(changedEntities);
         for (int index = firstNew; index < this.keys.size(); index++) {
             roots.add(index);
         }
         for (int index : roots) {
             String key = this.keys.get(index);
-            if (EntityKeys.isWiki(key)) {
-                changedWikis.add(key);
+            if (EntityKeys.MAIN_WIKI_KEY.equals(key)) {
+                return new EntityChanges(number, null, this.generation.getChanges());
             }
             if (EntityKeys.isDocument(key)) {
                 if (index < firstNew) {
@@ -494,8 +495,7 @@ public final class RightsViewBuilder
                 clearedIndexes[count++] = index;
             }
         }
-        return new EntityChanges(this.generation.getNumber() + 1, clearedIndexes, changedWikis,
-            this.generation.getChanges());
+        return new EntityChanges(number, clearedIndexes, this.generation.getChanges());
     }
 
     private RightsEntity createEntity(int index)
