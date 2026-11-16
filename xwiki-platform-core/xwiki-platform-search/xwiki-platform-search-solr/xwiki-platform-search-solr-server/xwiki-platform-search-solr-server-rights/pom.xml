@@ -34,7 +34,7 @@
   <properties>
     <!-- Name to display by the Extension Manager -->
     <xwiki.extension.name>Solr Search Rights Filter</xwiki.extension.name>
-    <xwiki.jacoco.instructionRatio>0.94</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.95</xwiki.jacoco.instructionRatio>
 
     <!-- The embedded Solr core started by the rights filter tests logs to the console (startup warnings, Lucene's JVM
          warnings, errors of the requests expected to fail) -->

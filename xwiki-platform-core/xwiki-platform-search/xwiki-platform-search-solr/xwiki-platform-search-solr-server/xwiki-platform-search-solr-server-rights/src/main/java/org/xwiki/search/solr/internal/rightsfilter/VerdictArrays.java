@@ -24,8 +24,7 @@ import java.lang.invoke.VarHandle;
 import java.util.Arrays;
 
 /**
- * Verdicts indexed by entity, packed in 2 bits per entity: {@link RightsView#UNKNOWN}, {@link RightsView#ALLOW} or
- * {@link RightsView#DENY}.
+ * Verdicts indexed by entity, packed in 2 bits per entity: {@link #UNKNOWN}, {@link #ALLOW} or {@link #DENY}.
  * <p>
  * Concurrent queries settle verdicts of the same array, sharing words. A verdict is only ever set over an unknown one,
  * which only sets bits, so it's set with an atomic bitwise or: concurrent settlements never lose each other's verdicts.
@@ -34,8 +33,17 @@ import java.util.Arrays;
  * @version $Id$
  * @since 18.10.0RC1
  */
-public final class VerdictArrays
+final class VerdictArrays
 {
+    /** The verdict of an entity whose view right hasn't been settled yet. */
+    static final byte UNKNOWN = 0;
+
+    /** The verdict of an entity where the view right is allowed. */
+    static final byte ALLOW = 1;
+
+    /** The verdict of an entity where the view right is denied. */
+    static final byte DENY = 2;
+
     private static final int BITS = 2;
 
     /** The number of verdicts in each int, as a shift. */
@@ -55,7 +63,7 @@ public final class VerdictArrays
      * @param entityCount the number of entities
      * @return verdicts for the entities, all unknown
      */
-    public static int[] create(int entityCount)
+    static int[] create(int entityCount)
     {
         return new int[getLength(entityCount)];
     }
@@ -65,7 +73,7 @@ public final class VerdictArrays
      * @param entityCount the number of entities of the copy, at least the number of entities of the verdicts
      * @return a copy of the verdicts, where the verdicts of the added entities are unknown
      */
-    public static int[] copyOf(int[] verdicts, int entityCount)
+    static int[] copyOf(int[] verdicts, int entityCount)
     {
         return Arrays.copyOf(verdicts, getLength(entityCount));
     }
@@ -80,7 +88,7 @@ public final class VerdictArrays
      * @param entity the index of an entity
      * @return the verdict of the entity
      */
-    public static byte get(int[] verdicts, int entity)
+    static byte get(int[] verdicts, int entity)
     {
         return (byte) ((verdicts[entity >>> ENTITIES_PER_WORD_SHIFT] >>> getShift(entity)) & VERDICT_MASK);
     }
@@ -90,9 +98,9 @@ public final class VerdictArrays
      *
      * @param verdicts verdicts
      * @param entity the index of an entity
-     * @param verdict the verdict, {@link RightsView#ALLOW} or {@link RightsView#DENY}
+     * @param verdict the verdict, {@link #ALLOW} or {@link #DENY}
      */
-    public static void set(int[] verdicts, int entity, byte verdict)
+    static void set(int[] verdicts, int entity, byte verdict)
     {
         WORDS.getAndBitwiseOr(verdicts, entity >>> ENTITIES_PER_WORD_SHIFT, verdict << getShift(entity));
     }
@@ -103,7 +111,7 @@ public final class VerdictArrays
      * @param verdicts verdicts
      * @param entity the index of an entity
      */
-    public static void clear(int[] verdicts, int entity)
+    static void clear(int[] verdicts, int entity)
     {
         verdicts[entity >>> ENTITIES_PER_WORD_SHIFT] &= ~(VERDICT_MASK << getShift(entity));
     }
@@ -112,7 +120,7 @@ public final class VerdictArrays
      * @param verdicts verdicts
      * @return the number of bytes used by the verdicts
      */
-    public static int getSize(int[] verdicts)
+    static int getSize(int[] verdicts)
     {
         return verdicts.length * Integer.BYTES;
     }

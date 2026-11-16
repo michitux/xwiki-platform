@@ -29,8 +29,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Forwards only the rows the requester may view: each row is mapped, through the ordinal of its {@code docref} value,
- * to the lowest entity declaring rights for its document, whose verdict is settled once per requester and entity.
+ * Forwards only the rows the requester may view, according to the {@link RightsView} of the searcher, which it asks
+ * through the ordinal of the {@code docref} value of each row.
  *
  * @version $Id$
  * @since 18.10.0RC1
@@ -39,15 +39,11 @@ public class RightsCollector extends DelegatingCollector
 {
     private static final Logger LOGGER = LoggerFactory.getLogger(RightsCollector.class);
 
-    private final RightsRequester requester;
-
-    private final RightsView view;
-
-    private final int[] verdicts;
+    private final RightsView.Requester requester;
 
     private SortedDocValues docRefs;
 
-    private int[] ordToEntity;
+    private RightsView.Segment segment;
 
     /**
      * @param requester the user for whom the query is filtered
@@ -55,9 +51,7 @@ public class RightsCollector extends DelegatingCollector
      */
     public RightsCollector(RightsRequester requester, RightsView view)
     {
-        this.requester = requester;
-        this.view = view;
-        this.verdicts = view != null ? view.getVerdicts(requester) : null;
+        this.requester = view != null ? view.forRequester(requester) : null;
         if (view == null) {
             LOGGER.warn("No rights for the searcher, hiding all documents");
         }
@@ -68,34 +62,17 @@ public class RightsCollector extends DelegatingCollector
     {
         super.doSetNextReader(context);
 
-        if (this.view != null) {
-            this.ordToEntity = this.view.getOrdToEntity(context.ord);
+        if (this.requester != null) {
             this.docRefs = DocValues.getSorted(context.reader(), RightsViewBuilder.DOCREF_FIELD);
-            if (this.ordToEntity == null || this.ordToEntity.length != this.docRefs.getValueCount()) {
-                // The segment doesn't match the view: fail closed.
-                LOGGER.warn("The rights don't match segment [{}], hiding its documents", context.ord);
-                this.ordToEntity = null;
-            }
+            this.segment = this.requester.segment(context.ord, this.docRefs.getValueCount());
         }
     }
 
     @Override
     public void collect(int doc) throws IOException
     {
-        if (this.ordToEntity == null || !this.docRefs.advanceExact(doc)) {
-            return;
-        }
-
-        int entity = this.ordToEntity[this.docRefs.ordValue()];
-        if (entity < 0) {
-            return;
-        }
-
-        byte verdict = VerdictArrays.get(this.verdicts, entity);
-        if (verdict == RightsView.UNKNOWN) {
-            verdict = this.view.settle(this.requester, this.verdicts, entity);
-        }
-        if (verdict == RightsView.ALLOW) {
+        if (this.segment != null && this.docRefs.advanceExact(doc) && this.segment.isVisible(this.docRefs.ordValue()))
+        {
             super.collect(doc);
         }
     }

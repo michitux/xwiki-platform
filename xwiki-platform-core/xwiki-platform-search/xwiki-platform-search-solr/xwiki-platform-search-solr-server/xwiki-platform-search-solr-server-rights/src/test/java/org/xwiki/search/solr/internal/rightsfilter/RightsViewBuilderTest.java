@@ -55,6 +55,7 @@ import org.xwiki.security.authorization.SimplePortableSecurityRule;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -204,13 +205,11 @@ class RightsViewBuilderTest
      */
     private static int[] settleAll(RightsView view)
     {
-        int[] verdicts = view.getVerdicts(REQUESTER);
+        RightsView.Requester requester = view.forRequester(REQUESTER);
         for (int entity = 0; entity < view.getEntities().size(); entity++) {
-            if (VerdictArrays.get(verdicts, entity) == RightsView.UNKNOWN) {
-                view.settle(REQUESTER, verdicts, entity);
-            }
+            requester.isVisible(entity);
         }
-        return verdicts;
+        return view.getVerdicts(REQUESTER);
     }
 
     @Test
@@ -248,6 +247,21 @@ class RightsViewBuilderTest
 
         RightsEntity spaceAB = view.getEntities().get(indexOf(view, SPACE_A_B));
         assertEquals(SPACE_A, TestKeys.name(view.getEntities().get(spaceAB.getParent()).getKey()));
+    }
+
+    @Test
+    void segmentsNotMatchingTheViewAreHidden() throws IOException
+    {
+        index("home", MAIN_HOME);
+        RightsView view = reopen();
+        LeafReaderContext leaf = this.reader.leaves().get(0);
+        SortedDocValues docRefs = DocValues.getSorted(leaf.reader(), RightsViewBuilder.DOCREF_FIELD);
+        int home = docRefs.lookupTerm(new BytesRef(TestKeys.key(MAIN_HOME)));
+        RightsView.Requester requester = view.forRequester(REQUESTER);
+
+        assertTrue(requester.segment(leaf.ord, docRefs.getValueCount()).isVisible(home));
+        assertFalse(requester.segment(leaf.ord, docRefs.getValueCount() + 1).isVisible(home));
+        assertFalse(requester.segment(this.reader.leaves().size(), docRefs.getValueCount()).isVisible(home));
     }
 
     @Test
@@ -353,7 +367,7 @@ class RightsViewBuilderTest
         int other = indexOf(first, OTHER_PAGE);
         int mainWiki = indexOf(first, MAIN_WIKI);
         int[] firstVerdicts = settleAll(first);
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(firstVerdicts, secret));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(firstVerdicts, secret));
 
         // Commits that don't change any rule keep the verdicts.
         index("home", MAIN_HOME);
@@ -364,13 +378,14 @@ class RightsViewBuilderTest
         RightsView changed = reopen();
         int[] changedVerdicts = changed.getVerdicts(REQUESTER);
         assertNotSame(firstVerdicts, changedVerdicts);
-        assertEquals(RightsView.UNKNOWN, VerdictArrays.get(changedVerdicts, secret));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(changedVerdicts, other));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(changedVerdicts, mainWiki));
-        assertEquals(RightsView.DENY, changed.settle(REQUESTER, changedVerdicts, secret));
+        assertEquals(VerdictArrays.UNKNOWN, VerdictArrays.get(changedVerdicts, secret));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(changedVerdicts, other));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(changedVerdicts, mainWiki));
+        assertFalse(changed.forRequester(REQUESTER).isVisible(secret));
+        assertEquals(VerdictArrays.DENY, VerdictArrays.get(changedVerdicts, secret));
         // The searcher of the previous generation, still open, keeps its own verdicts.
         assertSame(firstVerdicts, first.getVerdicts(REQUESTER));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(firstVerdicts, secret));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(firstVerdicts, secret));
 
         // A new space: the verdicts of the entities below it are computed again.
         settleAll(changed);
@@ -378,11 +393,11 @@ class RightsViewBuilderTest
         RightsView newSpace = reopen();
         int[] newSpaceVerdicts = newSpace.getVerdicts(REQUESTER);
         assertEquals(changed.getEntities().size() + 1, newSpace.getEntities().size());
-        assertEquals(RightsView.UNKNOWN, VerdictArrays.get(newSpaceVerdicts, secret));
-        assertEquals(RightsView.UNKNOWN, VerdictArrays.get(newSpaceVerdicts, indexOf(newSpace, MAIN_SPACE)));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(newSpaceVerdicts, other));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(newSpaceVerdicts, indexOf(newSpace, MAIN_SIBLING)));
-        assertEquals(RightsView.ALLOW, VerdictArrays.get(newSpaceVerdicts, mainWiki));
+        assertEquals(VerdictArrays.UNKNOWN, VerdictArrays.get(newSpaceVerdicts, secret));
+        assertEquals(VerdictArrays.UNKNOWN, VerdictArrays.get(newSpaceVerdicts, indexOf(newSpace, MAIN_SPACE)));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(newSpaceVerdicts, other));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(newSpaceVerdicts, indexOf(newSpace, MAIN_SIBLING)));
+        assertEquals(VerdictArrays.ALLOW, VerdictArrays.get(newSpaceVerdicts, mainWiki));
         // Only the verdicts of the last two generations are kept.
         int[] recomputed = first.getVerdicts(REQUESTER);
         assertNotSame(firstVerdicts, recomputed);
