@@ -45,7 +45,7 @@ import org.xwiki.security.settlement.internal.SettlementGroups;
  * references, the rights and the settlement.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsRequester
 {

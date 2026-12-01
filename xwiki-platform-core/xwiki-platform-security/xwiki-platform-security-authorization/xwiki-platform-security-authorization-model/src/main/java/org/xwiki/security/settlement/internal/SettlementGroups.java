@@ -36,7 +36,7 @@ import org.xwiki.security.authorization.GroupListingSecurityRule;
  * it for all the settlements of the user to build the index only once.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class SettlementGroups
 {

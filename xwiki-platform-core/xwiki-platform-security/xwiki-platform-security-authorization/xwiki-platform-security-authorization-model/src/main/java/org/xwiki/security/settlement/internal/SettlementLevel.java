@@ -27,7 +27,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * The rules of one level of the entity hierarchy.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class SettlementLevel
 {

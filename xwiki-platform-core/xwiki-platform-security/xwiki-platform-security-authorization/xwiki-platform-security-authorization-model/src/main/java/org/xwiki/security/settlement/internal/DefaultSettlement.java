@@ -29,7 +29,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * doesn't match.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class DefaultSettlement extends AbstractSettlement
 {

@@ -29,7 +29,7 @@ import org.apache.solr.search.SolrIndexSearcher;
  * arguments: the filter is configured on the {@link XWikiRightsQParserPlugin} of the core.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class XWikiRightsSearcherListener extends AbstractSolrEventListener
 {

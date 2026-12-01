@@ -38,7 +38,7 @@ import org.xwiki.security.settlement.internal.SettlementLevel;
  * (XWiki then checks the results itself) instead of failing every query.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 final class LibraryCheck
 {

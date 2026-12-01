@@ -60,7 +60,7 @@ import org.xwiki.wiki.descriptor.WikiDescriptorManager;
  * view right of the results itself, which makes counts and facets include documents the user can't view.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 @Component(roles = SolrRightsFilter.class)
 @Singleton

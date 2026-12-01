@@ -41,7 +41,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * filter both call it. Rights that aren't registered as {@link Right}s, e.g., the custom rights the Solr rights filter
  * receives with each query, are matched with {@link SecurityRule#match(RightDescription)}.
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public abstract class AbstractSettlement
 {

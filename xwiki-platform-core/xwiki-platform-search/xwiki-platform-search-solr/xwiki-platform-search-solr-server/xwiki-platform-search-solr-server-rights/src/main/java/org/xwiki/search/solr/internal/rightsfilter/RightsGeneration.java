@@ -38,7 +38,7 @@ import org.xwiki.security.settlement.internal.SettlementLevel;
  * depend on the entities and the rights of the requester: they're computed once for all the requesters.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsGeneration
 {

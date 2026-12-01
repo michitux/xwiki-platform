@@ -25,7 +25,7 @@ import org.xwiki.security.authorization.RuleState;
  * The access resulting from a settlement, as masks of {@link RightTable} indexes.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class SettledAccess
 {

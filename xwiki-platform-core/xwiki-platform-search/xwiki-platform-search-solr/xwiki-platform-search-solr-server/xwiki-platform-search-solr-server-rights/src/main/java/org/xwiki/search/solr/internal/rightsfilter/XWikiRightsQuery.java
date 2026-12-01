@@ -32,7 +32,7 @@ import org.apache.solr.search.PostFilter;
  * the filters in the key of its query result cache: two users must never share a cached result.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class XWikiRightsQuery extends ExtendedQueryBase implements PostFilter
 {

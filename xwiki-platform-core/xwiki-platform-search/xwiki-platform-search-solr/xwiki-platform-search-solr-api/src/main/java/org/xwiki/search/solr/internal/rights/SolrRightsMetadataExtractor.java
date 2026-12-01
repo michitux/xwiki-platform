@@ -64,7 +64,7 @@ import org.xwiki.security.settlement.internal.RightTable;
  * {@code wiki/A/B/Page} for a document, so that a key is a prefix of the keys of the entities it contains.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 @Component(roles = SolrRightsMetadataExtractor.class)
 @Singleton

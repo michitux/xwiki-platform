@@ -33,7 +33,7 @@ import org.xwiki.security.authorization.RuleState;
  * implied rights as descriptions.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class ClauseRight implements RightDescription
 {

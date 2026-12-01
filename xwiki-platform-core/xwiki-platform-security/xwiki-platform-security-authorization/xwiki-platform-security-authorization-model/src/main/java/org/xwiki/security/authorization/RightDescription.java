@@ -69,7 +69,7 @@ public interface RightDescription
      * Implementations that can't return their implied rights as {@link Right}s must override this method.
      *
      * @return the descriptions of the rights implied by this right, empty if it doesn't imply any right
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     @Unstable
     default Set<RightDescription> getImpliedRightDescriptions()

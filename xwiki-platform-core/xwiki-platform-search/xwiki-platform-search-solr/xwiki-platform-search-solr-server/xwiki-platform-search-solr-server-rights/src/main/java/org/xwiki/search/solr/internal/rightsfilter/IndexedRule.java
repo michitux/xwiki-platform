@@ -25,7 +25,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * A rule indexed in the {@code acl_rules} field, shared by all the rows indexing it (see {@link RuleDictionary}).
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class IndexedRule
 {

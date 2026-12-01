@@ -40,7 +40,7 @@ import org.xwiki.stability.Unstable;
  * of the rule also matches as a user, which is how XWiki settles the access of the group itself.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 @Unstable
 public class SimplePortableSecurityRule implements GroupListingSecurityRule

@@ -35,7 +35,7 @@ import org.xwiki.stability.Unstable;
  * original reference ({@link GroupSecurityReference#getOriginalReference()}) is in {@link #getGroups()}.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 @Unstable
 public interface GroupListingSecurityRule extends SecurityRule

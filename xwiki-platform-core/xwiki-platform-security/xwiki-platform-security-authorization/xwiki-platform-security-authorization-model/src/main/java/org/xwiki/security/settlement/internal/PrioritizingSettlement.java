@@ -31,7 +31,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * right to everyone else.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class PrioritizingSettlement extends AbstractSettlement
 {

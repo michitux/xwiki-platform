@@ -133,7 +133,7 @@ public class SolrSearchPage extends ViewPage
 
     /**
      * @return the total number of search results, on all pages
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public int getTotalResultsCount()
     {

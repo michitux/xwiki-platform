@@ -35,7 +35,7 @@ import org.xwiki.security.authorization.RightDescription;
  * access to these constructors without exposing them in the public API.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightFactory
 {

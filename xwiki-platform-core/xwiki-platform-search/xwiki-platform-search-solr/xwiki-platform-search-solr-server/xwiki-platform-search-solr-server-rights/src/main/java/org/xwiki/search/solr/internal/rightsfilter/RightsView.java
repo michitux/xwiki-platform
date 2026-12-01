@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
  * generation as long as no rule changed, and the arrays of the unchanged segments.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsView
 {

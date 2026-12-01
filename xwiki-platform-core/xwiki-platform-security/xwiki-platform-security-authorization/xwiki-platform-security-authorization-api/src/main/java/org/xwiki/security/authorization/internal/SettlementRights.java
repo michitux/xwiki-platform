@@ -32,7 +32,7 @@ import org.xwiki.security.settlement.internal.SettledAccess;
  * A snapshot of the registered {@link Right}s as a {@link RightTable}, in their registration order.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class SettlementRights
 {

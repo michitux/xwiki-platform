@@ -44,7 +44,7 @@ import org.xwiki.security.authorization.SecurityRule;
  * Not thread safe: only the {@link RightsViewBuilder} of the core uses it, while building a view.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RuleDictionary
 {

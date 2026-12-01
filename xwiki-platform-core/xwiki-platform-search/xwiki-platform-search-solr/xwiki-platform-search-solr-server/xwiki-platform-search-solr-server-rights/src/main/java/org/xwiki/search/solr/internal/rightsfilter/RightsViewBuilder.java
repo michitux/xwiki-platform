@@ -58,7 +58,7 @@ import org.xwiki.search.solr.internal.rightsfilter.contract.RightsFilterContract
  * </ul>
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsViewBuilder
 {
