@@ -41,7 +41,7 @@ public class UserSecurityReference extends SecurityReference
     /**
      * @param reference the reference to user.
      * @param mainWiki the reference to the main wiki.
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     @Unstable
     public UserSecurityReference(DocumentReference reference, SecurityReference mainWiki)

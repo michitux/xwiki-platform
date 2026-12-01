@@ -37,7 +37,7 @@ import org.xwiki.security.authorization.RuleState;
  * affects the rights evaluated after it.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightTable
 {

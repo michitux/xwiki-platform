@@ -1164,7 +1164,7 @@ public class TestConfiguration
     /**
      * @return the Java version to run the remote solr container on, if it's not the one of the official Solr image
      *     (if not specified, uses the Java version of the official image)
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public String getRemoteSolrJavaVersion()
     {
@@ -1173,7 +1173,7 @@ public class TestConfiguration
 
     /**
      * @param remoteSolrJavaVersion see {@link #getRemoteSolrJavaVersion()}
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public void setRemoteSolrJavaVersion(String remoteSolrJavaVersion)
     {

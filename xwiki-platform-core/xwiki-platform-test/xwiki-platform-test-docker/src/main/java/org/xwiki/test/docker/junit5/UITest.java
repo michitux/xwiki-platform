@@ -321,7 +321,7 @@ public @interface UITest
      * @return the Java version to run the remote Solr on, e.g., {@code 21}, if it's not the one of the official Solr
      *     image: the official image is then rebuilt with the Eclipse Temurin JRE of this version (if not specified,
      *     uses the Java version of the official image)
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     String remoteSolrJavaVersion() default "";
 

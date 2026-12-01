@@ -31,7 +31,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
  * The cache is bounded by the total size of the verdicts, and evicts the least recently used requesters first.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsVerdicts
 {

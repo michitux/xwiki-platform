@@ -44,7 +44,7 @@ import org.xwiki.security.settlement.internal.RightTable;
  * right allows, never the reverse. XWiki checks the view right of the displayed results anyway.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RuleRelevance
 {

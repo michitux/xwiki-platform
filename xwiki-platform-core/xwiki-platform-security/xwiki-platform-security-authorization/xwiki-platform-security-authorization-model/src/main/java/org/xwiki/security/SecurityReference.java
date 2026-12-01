@@ -66,7 +66,7 @@ public class SecurityReference extends EntityReference
      * Create the security reference of the main wiki, which is the root of the hierarchy of security references.
      *
      * @param reference the reference to the main wiki that will be converted to a security reference
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     @Unstable
     public SecurityReference(EntityReference reference)
@@ -79,7 +79,7 @@ public class SecurityReference extends EntityReference
     /**
      * @param reference the reference to an entity that will be converted to a security reference
      * @param mainWiki the security reference to the main wiki.
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     @Unstable
     public SecurityReference(EntityReference reference, SecurityReference mainWiki)

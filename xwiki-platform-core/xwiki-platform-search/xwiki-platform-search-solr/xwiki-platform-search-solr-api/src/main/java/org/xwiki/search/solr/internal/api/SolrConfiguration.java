@@ -133,7 +133,7 @@ public interface SolrConfiguration
     /**
      * @return {@code true} if Solr applies the view right of the users in the queries, so that results, counts and
      *     facets only consider the documents they may view
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     default boolean isRightsFilterEnabled()
     {

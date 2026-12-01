@@ -33,7 +33,7 @@ import org.slf4j.LoggerFactory;
  * through the ordinal of the {@code docref} value of each row.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class RightsCollector extends DelegatingCollector
 {

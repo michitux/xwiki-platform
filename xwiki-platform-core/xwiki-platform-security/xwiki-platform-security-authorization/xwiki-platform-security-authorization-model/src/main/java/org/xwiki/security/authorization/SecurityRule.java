@@ -46,7 +46,7 @@ public interface SecurityRule
      *
      * @param right the description of the right to match
      * @return {@code true} if the state should be applied for the right
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     @Unstable
     default boolean match(RightDescription right)

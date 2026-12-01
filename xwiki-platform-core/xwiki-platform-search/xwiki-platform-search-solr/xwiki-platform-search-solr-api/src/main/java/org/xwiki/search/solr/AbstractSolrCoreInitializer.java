@@ -168,6 +168,14 @@ public abstract class AbstractSolrCoreInitializer implements SolrCoreInitializer
     public static final long SCHEMA_VERSION_18_10 = 181000000;
 
     /**
+     * The base schema version for XWiki 19.0.
+     *
+     * @since 19.0.0RC1
+     */
+    @Unstable
+    public static final long SCHEMA_VERSION_19_0 = 190000000;
+
+    /**
      * The base schema version.
      */
     public static final long SCHEMA_BASE_VERSION = SCHEMA_VERSION_17_10_9;

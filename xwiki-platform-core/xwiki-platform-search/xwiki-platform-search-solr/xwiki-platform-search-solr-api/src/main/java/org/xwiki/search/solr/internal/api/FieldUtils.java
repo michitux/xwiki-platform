@@ -63,7 +63,7 @@ public final class FieldUtils
      * The key of the document holding the entity, without locale, used by the Solr rights filter to find the rights
      * that apply to each row (see {@code EntityKeys}).
      *
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public static final String DOC_REF = RightsFilterContract.FIELD_DOC_REF;
 
@@ -71,7 +71,7 @@ public final class FieldUtils
      * The encoded security rules that can affect the view right, on the rows of the default locale of the documents
      * that declare rights.
      *
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public static final String ACL_RULES = RightsFilterContract.FIELD_ACL_RULES;
 

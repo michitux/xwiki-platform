@@ -49,7 +49,7 @@ import org.slf4j.LoggerFactory;
  * filter for the users of the queries. By default, the cache can use a tenth of the maximum heap size.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class XWikiRightsQParserPlugin extends QParserPlugin
 {

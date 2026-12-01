@@ -44,7 +44,7 @@ import org.xwiki.security.authorization.SimplePortableSecurityRule;
  * what such a rule governs, as for any type or version it doesn't know.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RuleToken
 {

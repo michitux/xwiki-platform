@@ -870,7 +870,7 @@ distribution.automaticStartOnWiki=$xwikiPropertiesAutomaticStartOnWiki
 #-# The default is 1000.
 # solr.synchronizeBatchSize=1000
 
-#-# [Since 18.10.0RC1]
+#-# [Since 19.0.0RC1]
 #-# Indicates if Solr applies the view right of the current user (and author, when they are checked) inside the
 #-# queries, so that the results, their total number, the pagination and the facets only consider the documents they
 #-# may view. When disabled, the documents that may not be viewed are only removed from the returned results, which
@@ -879,7 +879,7 @@ distribution.automaticStartOnWiki=$xwikiPropertiesAutomaticStartOnWiki
 #-# The default is:
 # solr.rightsFilter=true
 
-#-# [Since 18.10.0RC1]
+#-# [Since 19.0.0RC1]
 #-# The maximum size in MB of the results of the rights checks that the embedded Solr server keeps in memory for
 #-# the users who search, to filter their next queries faster. Each user needs 2 bits per page or space with
 #-# specific rights. When the limit is reached, the users who searched least recently are forgotten.

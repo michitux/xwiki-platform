@@ -26,7 +26,7 @@ import org.xwiki.security.SecurityReference;
  * The type of a level of the entity hierarchy, which decides which rights are enabled at that level.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public enum LevelType
 {

@@ -31,7 +31,7 @@ import org.xwiki.security.settlement.internal.LevelType;
  * the wiki of an entity decides the default access of local users of other wikis).
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsEntity
 {

@@ -31,7 +31,7 @@ import java.util.Arrays;
  * Clearing verdicts is a plain write, done on a copy before it's shared.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 final class VerdictArrays
 {

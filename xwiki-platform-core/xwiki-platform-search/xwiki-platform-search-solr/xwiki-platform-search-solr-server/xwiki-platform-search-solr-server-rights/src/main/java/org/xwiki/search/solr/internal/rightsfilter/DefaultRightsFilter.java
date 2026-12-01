@@ -47,7 +47,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
  * {@link RightsFilters} when the core runs on the Java version of XWiki.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public class DefaultRightsFilter implements RightsFilter
 {

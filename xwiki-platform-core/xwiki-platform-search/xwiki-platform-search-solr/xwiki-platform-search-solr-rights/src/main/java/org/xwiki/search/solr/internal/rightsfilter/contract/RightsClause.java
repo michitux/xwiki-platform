@@ -36,7 +36,7 @@ import org.xwiki.security.settlement.internal.PrioritizingSettlement;
  * needs quoting.
  *
  * @version $Id$
- * @since 18.10.0RC1
+ * @since 19.0.0RC1
  */
 public final class RightsClause
 {

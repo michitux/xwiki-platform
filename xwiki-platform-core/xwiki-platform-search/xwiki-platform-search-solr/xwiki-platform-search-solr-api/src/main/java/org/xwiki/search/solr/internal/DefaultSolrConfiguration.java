@@ -161,14 +161,14 @@ public class DefaultSolrConfiguration implements SolrConfiguration
     /**
      * The name of the configuration property indicating if Solr applies the view right of the users in the queries.
      *
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public static final String SOLR_RIGHTS_FILTER = "solr.rightsFilter";
 
     /**
      * Indicate if Solr applies the view right of the users in the queries by default.
      *
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     public static final boolean SOLR_RIGHTS_FILTER_DEFAULT = true;
 

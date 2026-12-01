@@ -41,7 +41,7 @@ public class GroupSecurityReference extends UserSecurityReference
     /**
      * @param reference the reference to a group
      * @param mainWiki the reference to the main wiki
-     * @since 18.10.0RC1
+     * @since 19.0.0RC1
      */
     @Unstable
     public GroupSecurityReference(DocumentReference reference, SecurityReference mainWiki)
